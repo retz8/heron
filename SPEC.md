@@ -148,7 +148,7 @@ The dashboard issue is where the states Heron says nothing about can be seen. A 
 
 ## Installing and the first run
 
-The preview scan ends by opening an install pull request. Merging it installs Heron.
+The preview scan ends by offering an install pull request. Merging it installs Heron.
 
 What the install puts in the project's repo depends on its agent:
 
@@ -178,7 +178,7 @@ What measures comes before the bot.
 
 ## What proves the first version
 
-- On public repositories that are not ours, Heron runs without posting anything and is measured against answers checked by hand: its verdict on each item's state, the reasons it infers where a reason is already written down, the change sets it builds where an item was really removed, and what one reading costs.
+- On public repositories that are not ours, Heron runs without posting anything and is measured against answers checked by hand: the items its scan finds, its verdict on each item's state, the reasons it infers where a reason is already written down, the change sets it builds where an item was really removed, and what one reading costs.
 - On the first adopters, Heron runs end to end. Each reading of upstream made by hand during A2UIVerse's Phase 21, its move to A2UI v1.0, is a test case: what Heron's dashboard should have shown at that moment.
 
 ## Out of the first version
@@ -208,6 +208,7 @@ The name is Heron. The repository is `retz8/heron`, public from its first commit
 - The pass marks for the measured proofs.
 - How an item is known as the same item when its name changes.
 - How false wait candidates are dropped.
+- Whether the agent also finds copied code and workarounds that leave no trace the scan finds, judged on what the scan misses on the corpus.
 - How many pull requests Heron keeps open at once.
 - Where the cache lives.
 - What Heron does when another bot's pull request covers the same bump.
