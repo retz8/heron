@@ -4,3 +4,6 @@ _dev/docs/(idea)*
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+
+node_modules/
+dist/

@@ -4,7 +4,7 @@ Instructions for a coding agent working in this repository.
 
 ## What Heron is
 
-A bot that follows what a project did because of its upstreams: its patches, overrides, version caps, copied code and workarounds. It finds them in the repo, reads what upstream does against the reason each one is there, prepares the change when one can go, and keeps a record of how each was judged. Nothing is built yet.
+A bot that follows what a project did because of its upstreams: its patches, overrides, version caps, copied code and workarounds. It finds them in the repo, reads what upstream does against the reason each one is there, prepares the change when one can go, and keeps a record of how each was judged. It is being built.
 
 ## Where things are
 
@@ -13,7 +13,7 @@ A bot that follows what a project did because of its upstreams: its patches, ove
 
 ## Building, running and testing
 
-There is no code yet. Do not guess a command: a package's README has its build, run and test steps.
+Do not guess a command: the [README](README.md) has the build, run and test steps.
 
 ## The general frame
 
