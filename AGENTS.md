@@ -4,11 +4,11 @@ Instructions for a coding agent working in this repository.
 
 ## What Heron is
 
-A tool that follows the upstreams a project is tied to (its patched dependencies, vendored copies and waits), tells the project what changed, and keeps a record of how each change was judged. Nothing is built yet.
+A bot that follows what a project did because of its upstreams: its patches, overrides, version caps, copied code and workarounds. It finds them in the repo, reads what upstream does against the reason each one is there, prepares the change when one can go, and keeps a record of how each was judged. Nothing is built yet.
 
 ## Where things are
 
-- [`_dev/docs/spec/first-version.md`](_dev/docs/spec/first-version.md) is the design authority for the first version.
+- [`SPEC.md`](SPEC.md) is the design authority.
 - [`_dev/TODO.md`](_dev/TODO.md) holds the phases of the work.
 
 ## Building, running and testing
@@ -21,4 +21,4 @@ Heron is for any project tied to an upstream. Its first adopters are adopters, n
 
 ## Writing instruction files
 
-Keep this file and Heron's skill vendor-neutral: no model names and no tool names of one assistant.
+Keep this file and the instructions Heron gives an agent vendor-neutral: no model names and no tool names of one assistant.
