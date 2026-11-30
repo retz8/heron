@@ -25,15 +25,21 @@ Spec: `_dev/docs/spec/phase-1-scan-and-preview.md`
 The mechanical state check for each kind, measured against the answers checked by hand.
 
 ## Phase 3 — Contract and reading
-The contract with the agent, and reading without posting: measure the reasons inferred, the verdict on whether upstream answered, the change sets and the cost, and set the pass marks.
+The contract with the agent, and reading without posting, with one connection to an agent runner: measure the reasons inferred, the verdict on whether upstream answered, the change sets and the cost, and set the pass marks.
 
-## Phase 4 — The bot
-The reading job and the writing job, the record file, the dashboard, the comment on a pull request and the pull requests, with one connection to an agent runner.
+## Phase 4 — The bot that watches
+The reading job and the writing job, the record file, the dashboard and the cache, and the reasons of the items already there filled in.
 
-## Phase 5 — Install and first run
-Installing and the first run, end to end on the first adopters.
+## Phase 5 — Paying
+The pull requests for a payable item, the notices for one that is not, and the rule on versions.
 
-## Phase 6 — Widening
+## Phase 6 — The comment on a pull request
+The draft comment on a pull request that touches an item, its confirming and correcting, and pull requests from forks.
+
+## Phase 7 — Installing
+The install pull request, the thin workflow file and the actions for a project connecting another agent, end to end on the first adopters.
+
+## Phase 8 — Widening
 More connections, and mechanical checks beyond the first version's.
 
 ## Backlog

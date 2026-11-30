@@ -171,10 +171,12 @@ What measures comes before the bot.
 
 1. The scan and the preview command: the five kinds, npm and PyPI, read-only on any repo.
 2. The mechanical state check, measured against the answers checked by hand.
-3. The contract with the agent, and reading without posting: the reasons inferred, the verdict on whether upstream answered, the change sets and the cost are measured, and the pass marks are set.
-4. The bot: the reading job and the writing job, the record file, the dashboard, the comment on a pull request and the pull requests, with one connection to an agent runner.
-5. Installing and the first run, end to end on the first adopters.
-6. Widening: more connections, and mechanical checks beyond the first version's.
+3. The contract with the agent, and reading without posting, with one connection to an agent runner: the reasons inferred, the verdict on whether upstream answered, the change sets and the cost are measured, and the pass marks are set.
+4. The bot that watches: the reading job and the writing job, the record file, the dashboard and the cache, and the reasons of the items already there filled in.
+5. Paying: the pull requests for a payable item, the notices for one that is not, and the rule on versions.
+6. The comment on a pull request that touches an item.
+7. Installing, end to end on the first adopters.
+8. Widening: more connections, and mechanical checks beyond the first version's.
 
 ## What proves the first version
 
