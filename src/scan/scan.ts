@@ -6,8 +6,6 @@ import { checkFoundItem, type FoundItem, type Item, type WrittenLink } from "./i
 export interface Repo {
   /** Every tracked regular file of the repo, as paths from its root, in order. */
   readonly files: readonly string[];
-  /** The scanned directory, from the repo's root, with a trailing `/`; empty for the root. */
-  readonly scope: string;
   isTracked(path: string): boolean;
   /**
    * Reads a tracked file, asked for by name. Gives undefined, with a warning, when the file is
@@ -56,7 +54,7 @@ export interface SecondStageFinder {
 }
 
 export interface ScanOptions {
-  /** A directory in a git checkout. Only the tracked files under it are scanned. */
+  /** The root of a git checkout. */
   readonly directory: string;
   readonly finders?: readonly Finder[];
   readonly secondStage?: readonly SecondStageFinder[];
@@ -73,8 +71,6 @@ export interface ScanWarning {
 export interface Scanned {
   /** The commit the checkout is at; null in a repo with no commit yet. */
   readonly commit: string | null;
-  /** Whether tracked files have changes that are not committed. */
-  readonly uncommittedChanges: boolean;
 }
 
 export interface ScanResult {
@@ -155,10 +151,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   }
 
   const all = [...items, ...assign(secondFound, registry)].sort(compareItems);
-  const scanned: Scanned = {
-    commit: checkout.commit,
-    uncommittedChanges: checkout.uncommittedChanges,
-  };
+  const scanned: Scanned = { commit: checkout.commit };
   return { scanned, items: all, warnings: warnings.sorted() };
 }
 
@@ -232,7 +225,7 @@ function accept(
   return undefined;
 }
 
-/** The files a finder picked that it may find items in: tracked, and under the scanned directory. */
+/** The files a finder picked that it may find items in: the tracked ones. */
 async function pickFiles(
   finder: string,
   checkout: OpenCheckout,
@@ -244,11 +237,8 @@ async function pickFiles(
   );
   const files = new Set<string>();
   for (const file of listOf(picked, finder, null, warnings, "picked files")) {
-    if (!checkout.isTracked(file)) {
-      warnings.add(file, finder, "was picked but is not a tracked file");
-    } else if (checkout.inScope(file)) {
-      files.add(file);
-    }
+    if (checkout.isTracked(file)) files.add(file);
+    else warnings.add(file, finder, "was picked but is not a tracked file");
   }
   return [...files].sort(compareText);
 }
@@ -273,7 +263,6 @@ async function attempt<T>(
 function repoView(checkout: OpenCheckout, warnings: Warnings, finder: string): Repo {
   return {
     files: checkout.files,
-    scope: checkout.scope,
     isTracked: (path) => checkout.isTracked(path),
     read: async (path) => {
       const loaded = await checkout.load(path);

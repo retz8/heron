@@ -9,7 +9,7 @@ export function renderJson(result: ScanResult): string {
   const { scanned } = result;
   const document = {
     format: FORMAT_VERSION,
-    scanned: { commit: scanned.commit, uncommittedChanges: scanned.uncommittedChanges },
+    scanned: { commit: scanned.commit },
     items: result.items.map(renderItem),
     warnings: result.warnings.map(({ file, finder, message }) => ({ file, finder, message })),
   };

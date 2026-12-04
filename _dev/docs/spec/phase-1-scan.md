@@ -10,7 +10,7 @@ The scan as it stands in the product: the five kinds of item, npm and PyPI, read
 
 ### 1. The scan reads a checkout
 
-The scan reads a checkout at whatever is checked out.
+The scan reads a checkout from its root, at whatever is checked out.
 
 ### 2. The scan's result as data
 

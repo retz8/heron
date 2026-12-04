@@ -9,7 +9,7 @@ Each phase's full section, its sub-tasks and what landed, as it closed: `_dev/TO
 The scan: the five kinds of item, npm and PyPI, read-only on any repo.
 Spec: `_dev/docs/spec/phase-1-scan.md`
 
-- [x] **1.1** The scan's frame: the tracked files of a checkout read, the item and its identity, the machine-readable output and the report for a person.
+- [x] **1.1** The scan's frame: the tracked files of a checkout read, the item and its identity, and the machine-readable output.
 - [ ] **1.2** npm: patches, overrides and caps, with pins by policy.
 - [ ] **1.3** PyPI: the manifests, overrides, caps and constraints, with pins by policy.
 - [ ] **1.4** Hold-backs in Renovate and Dependabot config.

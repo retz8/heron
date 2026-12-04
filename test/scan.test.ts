@@ -35,6 +35,13 @@ describe("what is refused", () => {
     await expect(scanning).rejects.toThrow(/reads what git tracks/);
   });
 
+  it("refuses a directory inside a repo that is not its root", async () => {
+    const repo = await makeRepo({ "packages/a/a.deps": "inside ~1.0.0\n" });
+    const scanning = scan({ directory: join(repo.root, "packages/a") });
+    await expect(scanning).rejects.toBeInstanceOf(ScanRefused);
+    await expect(scanning).rejects.toThrow(/not the root/);
+  });
+
   it("refuses a path that is not a directory", async () => {
     const dir = await tempDir();
     await expect(scan({ directory: join(dir, "missing") })).rejects.toBeInstanceOf(ScanRefused);
@@ -92,22 +99,17 @@ describe("the listing", () => {
 });
 
 describe("the working tree is what is read", () => {
-  it("reads the content on disk, and says when tracked files have uncommitted changes", async () => {
+  it("reads the content on disk, uncommitted changes included", async () => {
     const repo = await makeRepo({ "a.deps": "left ~1.0.0\n" });
-    const clean = await scan({ directory: repo.root, finders: [depsFinder] });
-    expect(clean.scanned.uncommittedChanges).toBe(false);
-
     await repo.write({ "a.deps": "left ~1.0.0\nright ~3.0.0\n" });
-    const dirty = await scan({ directory: repo.root, finders: [depsFinder] });
-    expect(dirty.scanned.uncommittedChanges).toBe(true);
-    expect(dirty.items.map((item) => item.key)).toEqual(["left", "right"]);
+    const result = await scan({ directory: repo.root, finders: [depsFinder] });
+    expect(result.items.map((item) => item.key)).toEqual(["left", "right"]);
   });
 
-  it("does not count an untracked file as an uncommitted change", async () => {
+  it("does not read an untracked file", async () => {
     const repo = await makeRepo({ "a.deps": "left ~1.0.0\n" });
     await repo.write({ "new.deps": "right ~1.0.0\n" });
     const result = await scan({ directory: repo.root, finders: [depsFinder] });
-    expect(result.scanned.uncommittedChanges).toBe(false);
     expect(result.items.map((item) => item.file)).toEqual(["a.deps"]);
   });
 
@@ -121,37 +123,6 @@ describe("the working tree is what is read", () => {
     const result = await scan({ directory: fresh.root, finders: [depsFinder] });
     expect(result.scanned.commit).toBeNull();
     expect(result.items).toHaveLength(1);
-  });
-});
-
-describe("a directory inside a repo", () => {
-  it("reports only items under it, with paths from the repo's root, while finders read anywhere", async () => {
-    const repo = await makeRepo({
-      "root.deps": "outside ~1.0.0\n",
-      "shared.txt": "shared text",
-      "packages/a/a.deps": "inside ~1.0.0\n",
-      "packages/b/b.deps": "sibling ~1.0.0\n",
-    });
-    let readOutside: string | undefined;
-    let picked: readonly string[] = [];
-    const reader: Finder = {
-      name: "reader",
-      pick: (repo) => repo.files,
-      find: async (context) => {
-        readOutside = await context.read("shared.txt");
-        picked = [...picked, context.file];
-        return [];
-      },
-    };
-    const result = await scan({
-      directory: join(repo.root, "packages/a"),
-      finders: [depsFinder, reader],
-    });
-    expect(result.items.map((item) => [item.file, item.key])).toEqual([
-      ["packages/a/a.deps", "inside"],
-    ]);
-    expect(readOutside).toBe("shared text");
-    expect(picked).toEqual(["packages/a/a.deps"]);
   });
 });
 
@@ -587,7 +558,6 @@ describe("the machine-readable output", () => {
     expect(local.format).toBe(1);
     expect(local.scanned).toEqual({
       commit: repo.git("rev-parse", "HEAD").trim(),
-      uncommittedChanges: false,
     });
     expect(local.items[0]).toEqual({
       id: "version-cap:a.deps:left",

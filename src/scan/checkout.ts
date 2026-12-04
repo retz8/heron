@@ -32,12 +32,9 @@ export class OpenCheckout {
   private constructor(
     /** The absolute path of the repo's root. */
     readonly root: string,
-    /** The scanned directory, from the repo's root, with a trailing `/`; empty for the root. */
-    readonly scope: string,
     /** Every tracked regular file of the repo, from its root, in order. */
     readonly files: readonly string[],
     readonly commit: string | null,
-    readonly uncommittedChanges: boolean,
   ) {
     this.#tracked = new Set(files);
   }
@@ -65,20 +62,17 @@ export class OpenCheckout {
         `${directory} is not in a git working tree. The scan reads what git tracks, so it runs only inside a git repository's working tree.`,
       );
     }
-    const [files, commit, uncommittedChanges] = await Promise.all([
-      listTrackedFiles(root),
-      headCommit(root),
-      hasUncommittedChanges(root),
-    ]);
-    return new OpenCheckout(root, prefix, files, commit, uncommittedChanges);
+    if (prefix !== "") {
+      throw new ScanRefused(
+        `${directory} is not the root of its git checkout. The scan reads the whole repository, from its root.`,
+      );
+    }
+    const [files, commit] = await Promise.all([listTrackedFiles(root), headCommit(root)]);
+    return new OpenCheckout(root, files, commit);
   }
 
   isTracked(path: string): boolean {
     return this.#tracked.has(path);
-  }
-
-  inScope(path: string): boolean {
-    return path.startsWith(this.scope);
   }
 
   /** Reads a tracked file from the working tree, once per scan. */
@@ -155,17 +149,6 @@ async function headCommit(root: string): Promise<string | null> {
     if (error instanceof GitFailed) return null;
     throw error;
   }
-}
-
-async function hasUncommittedChanges(root: string): Promise<boolean> {
-  const output = await runGit(root, [
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=no",
-    "--ignore-submodules=all",
-  ]);
-  return output.length > 0;
 }
 
 /** Fails on bytes that are not UTF-8, and drops a leading byte order mark. */
