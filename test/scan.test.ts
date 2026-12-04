@@ -607,11 +607,6 @@ describe("the machine-readable output", () => {
     expect(local.warnings).toEqual([
       { file: "z.deps", finder: "deps", message: "failed on this file: line 1 cannot be parsed" },
     ]);
-
-    const fetched = JSON.parse(
-      renderJson(await scan({ directory: repo.root, finders: [depsFinder], repo: "owner/name" })),
-    );
-    expect(fetched.scanned.repo).toBe("owner/name");
   });
 
   it("orders the items by file and then by place, across finders and stages", async () => {

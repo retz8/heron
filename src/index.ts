@@ -1,6 +1,4 @@
 export { FORMAT_VERSION, renderJson } from "./render/json.js";
-export type { LineWriter, OwnedKind, ReportLine, ReportOptions } from "./render/report.js";
-export { renderReport } from "./render/report.js";
 export type { Commit, HistoryQuery } from "./scan/checkout.js";
 export { ScanRefused } from "./scan/git.js";
 export { identityString } from "./scan/identity.js";

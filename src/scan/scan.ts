@@ -60,8 +60,6 @@ export interface ScanOptions {
   readonly directory: string;
   readonly finders?: readonly Finder[];
   readonly secondStage?: readonly SecondStageFinder[];
-  /** The `owner/name` of a fetched repo. Left out for a local checkout. */
-  readonly repo?: string;
 }
 
 export interface ScanWarning {
@@ -75,7 +73,6 @@ export interface ScanWarning {
 export interface Scanned {
   /** The commit the checkout is at; null in a repo with no commit yet. */
   readonly commit: string | null;
-  readonly repo?: string;
   /** Whether tracked files have changes that are not committed. */
   readonly uncommittedChanges: boolean;
 }
@@ -158,14 +155,10 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   }
 
   const all = [...items, ...assign(secondFound, registry)].sort(compareItems);
-  const scanned: Scanned =
-    options.repo === undefined
-      ? { commit: checkout.commit, uncommittedChanges: checkout.uncommittedChanges }
-      : {
-          commit: checkout.commit,
-          repo: options.repo,
-          uncommittedChanges: checkout.uncommittedChanges,
-        };
+  const scanned: Scanned = {
+    commit: checkout.commit,
+    uncommittedChanges: checkout.uncommittedChanges,
+  };
   return { scanned, items: all, warnings: warnings.sorted() };
 }
 
