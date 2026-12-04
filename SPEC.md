@@ -49,7 +49,7 @@ Heron finds, records and reads all five kinds. The first version's state check e
 
 An item that lacks what a check needs is handled by reading alone.
 
-The repo is the source of truth for which items exist. The scan finds them again on every run, and Heron keeps no list of its own. An item that leaves no trace the scan finds is found by reading, and a pull request writes a trace at its own place, which the scan finds from then on.
+The repo is the source of truth for which items exist. The scan finds them again on every run, and Heron keeps no list of its own. An item that leaves no trace the scan finds is found by reading, and a pull request writes a trace at its own place, which the scan finds from then on. A trace is a comment in the form a person writes: `workaround for <what> — <upstream link>`, the link left out when there is none, and for copied code a comment naming where it was copied from.
 
 The first version covers npm and PyPI, upstreams on GitHub and a project's repo on GitHub. It leaves out sources that point at a git repository or a commit, forks published under another name, lists of advisory exceptions, banned packages and runtime monkey-patches.
 
@@ -146,6 +146,8 @@ What Heron remembers lives in three places.
 
 The file changes only through pull requests. It holds no list of items, only which item each piece of knowledge is about.
 
+An item's identity is what one scan computes from its kind, its file and its key. When a change renames or moves an item, the diff of that change pairs the item that went with the one that came, and the knowledge follows it. A pair the diff leaves unclear is asked on the pull request.
+
 A removal condition may name a fact on the project's side, such as the lowest version of a dependency the project supports.
 
 The dashboard issue is where the states Heron says nothing about can be seen. A repo with issues turned off has the dashboard written to a file.
@@ -203,7 +205,6 @@ The name is Heron. The repository is `retz8/heron`, public from its first commit
 - How each connection Heron provides holds the agent to reading and editing files with no network, and how the reading job's model credential is kept out of what it puts out.
 - For which kinds a program can build the diff of a mechanical pull request.
 - What the installed workflow file pins Heron to, and who moves the pin.
-- How an item is known as the same item when its name changes.
 - How false wait candidates are dropped.
 - Which changes the router drops, and how many items with no trace are lost with them.
 - What Heron does when a person declines the trace proposed for an item.

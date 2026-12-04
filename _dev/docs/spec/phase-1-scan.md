@@ -50,7 +50,7 @@ Copied code is found in a vendoring tool's manifest, in git subtree trailers rea
 
 ### 11. Workarounds
 
-A workaround is any link to an issue or pull request in another GitHub repository, as a URL or `owner/repo#123`, in a comment or a doc in the repo. Wait words are not required. False candidates are dropped by reading.
+A workaround is any link to an issue or pull request in another GitHub repository, as a URL or `owner/repo#123`, in a comment or a doc in the repo. Wait words are not required. A comment that begins with `workaround for` is a workaround too, with a link or without one. False candidates are dropped by reading.
 
 ### 12. A link at an item's own place belongs to that item
 
@@ -58,8 +58,4 @@ A link, and the comment text it sits in, found at an item's own place belongs to
 
 ### 13. An item's identity
 
-Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector, the rule or the link.
-
-## Open items
-
-- How an item is known as the same item when its name changes, taken up in Phase 4.
+Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector, the rule or the link; for a `workaround for` comment with no link, the text after `workaround for`.
