@@ -22,9 +22,9 @@ A project that carries such things and does not want to follow its upstreams its
 
 ## What Heron is
 
-Heron is a bot a project installs as a GitHub workflow. Its scan command is a preview a project runs before installing. Heron has no plugin and no skill for an agent's session.
+Heron is a bot a project installs as a GitHub workflow. Heron has no plugin and no skill for an agent's session.
 
-Its core is reading and memory about what the project did because of upstream. Mechanical detection is the way in and supplies the facts. Heron does not analyse whether an upgrade breaks the project's code.
+Its core is reading and memory about what the project did because of upstream. Mechanical detection finds the items that leave a trace in the repo and supplies the facts. Reading finds the items that leave none. Heron does not analyse whether an upgrade breaks the project's code.
 
 ## Items
 
@@ -49,7 +49,7 @@ Heron finds, records and reads all five kinds. The first version's state check e
 
 An item that lacks what a check needs is handled by reading alone.
 
-The repo is the source of truth for which items exist. The scan finds them again on every run, and Heron keeps no list of its own.
+The repo is the source of truth for which items exist. The scan finds them again on every run, and Heron keeps no list of its own. An item that leaves no trace the scan finds is found by reading, and a pull request writes a trace at its own place, which the scan finds from then on.
 
 The first version covers npm and PyPI, upstreams on GitHub and a project's repo on GitHub. It leaves out sources that point at a git repository or a commit, forks published under another name, lists of advisory exceptions, banned packages and runtime monkey-patches.
 
@@ -57,14 +57,18 @@ The first version covers npm and PyPI, upstreams on GitHub and a project's repo 
 
 Mechanical detection is a deterministic program with no model in it. Its scan finds the items in the repo. Its state check establishes the facts about each item against upstream.
 
-Reading is an agent's work. The agent reads what upstream changed against the item's reason and the project's code, and says whether upstream has answered the item. It also infers an item's reason, its upstream link and its removal condition.
+Reading is an agent's work. The agent reads what upstream changed against the item's reason and the project's code, and says whether upstream has answered the item. It also infers an item's reason, its upstream link and its removal condition, and finds the items that leave no trace.
 
 An item is payable when upstream has answered it and the project can take it out.
 
-Heron runs on a schedule, to see what upstream did, and on a pull request that touches an item. The agent reads on events from both sides:
+Heron runs on a schedule, to see what upstream did, and on every pull request. The agent reads on events from both sides:
 
-- From the project: an item added or changed is read; an item removed has its record closed; a version changed has its facts computed again.
+- From the project: an item added or changed is read; an item removed has its record closed; a version changed has its facts computed again; a change that may add an item with no trace is read for one: the diff of a pull request, and on the schedule the commits that came in without one.
 - From upstream: a mechanical fact about an item changes, or the upstream of a condition no mechanical check can state moves.
+
+Before the agent reads a change for items with no trace, the router, a mechanical step, drops the changes that clearly need no look.
+
+A run has the agent read a fixed number of items at most. The rest wait for a later run, and the dashboard shows them as not read yet.
 
 ## The agent
 
@@ -90,9 +94,9 @@ A pull request the agent proposed is always a draft, touches only the files that
 
 ## What Heron puts out
 
-### On a pull request that touches an item
+### On a pull request that touches or adds an item
 
-Heron posts a draft comment: the reason, the upstream link and the removal condition the agent inferred for each item the pull request adds or changes. A person confirms or corrects it. What a person confirmed enters the record as `confirmed`; what nobody confirmed enters it as `inferred`.
+Heron posts a draft comment: the reason, the upstream link and the removal condition the agent inferred for each item the pull request adds or changes. For an item with no trace the agent finds in the diff, the comment proposes a trace at its place. A person confirms or corrects it. What a person confirmed enters the record as `confirmed`; what nobody confirmed enters it as `inferred`.
 
 Heron does not fail a pull request. A project may opt in to a failing check.
 
@@ -148,48 +152,40 @@ The dashboard issue is where the states Heron says nothing about can be seen. A 
 
 ## Installing and the first run
 
-The preview scan ends by offering an install pull request. Merging it installs Heron.
+What a project puts in its repo to install Heron depends on its agent:
 
-What the install puts in the project's repo depends on its agent:
-
-- A project on an agent runner Heron provides a connection for gets a thin workflow file that calls Heron's own workflow. The mechanical step, the reading job and the writing job are defined in Heron's repo.
+- A project on an agent runner Heron provides a connection for adds a thin workflow file that calls Heron's own workflow. The mechanical step, the reading job and the writing job are defined in Heron's repo.
 - A project that connects another agent by the contract writes the reading job itself, and calls Heron's actions for the steps before and after it. Holding that agent to the reading job's limits is that project's to do.
 
-On its first run Heron checks the state of every item mechanically, and prepares a pull request for each one found payable. Reasons are filled in a fixed number per run: the agent infers each from the commit and the pull request that brought the item in, and it enters the record as `inferred`. An item whose upstream moves is read ahead of its turn. The dashboard shows the items not read yet.
+On its first run Heron checks the state of every item mechanically, and prepares a pull request for each one found payable. The agent reads the codebase once for items that leave no trace, and a pull request proposes a trace at each one's place. Reasons are filled within each run's number: the agent infers each from the commit and the pull request that brought the item in, and it enters the record as `inferred`. An item whose upstream moves is read ahead of its turn.
 
 ## Tech stack
 
-Heron's program, which is the scan, the state check, the writing job and the preview command, is written in TypeScript and runs on Node.
+Heron's program, which is the scan, the router, the state check and the writing job, is written in TypeScript and runs on Node.
 
 ## Project structure
 
-Heron is one program in one package. The program is the scan, the state check and the writing job; each ecosystem and each kind of item is a part of its own inside it. The actions, the workflows other repos call and the preview command are thin ways in to the same program. The contract with the agent, the connections to agent runners and the tool that measures the proofs live in the same repo.
+Heron is one program in one package. The program is the scan, the router, the state check and the writing job; each ecosystem and each kind of item is a part of its own inside it. The actions and the workflows other repos call are thin ways in to the same program. The contract with the agent and the connections to agent runners live in the same repo.
 
 ## Roadmap
 
-What measures comes before the bot.
-
-1. The scan and the preview command: the five kinds, npm and PyPI, read-only on any repo.
-2. The mechanical state check, measured against the answers checked by hand.
-3. The contract with the agent, and reading without posting, with one connection to an agent runner: the reasons inferred, the verdict on whether upstream answered, the change sets and the cost are measured, and the pass marks are set.
-4. The bot that watches: the reading job and the writing job, the record file, the dashboard and the cache, and the reasons of the items already there filled in.
+1. The scan: the five kinds, npm and PyPI, read-only on any repo.
+2. The first pull request: the contract with the agent and one connection to an agent runner, the agent reading the codebase once for items with no trace and proposing a trace at each one's place, and installing.
+3. The router and the pull request's diff: every pull request through the router, and the comment on a pull request that touches or adds an item.
+4. Watching upstream: the state check, reading, the reading job and the writing job, the record file, the dashboard and the cache, and the reasons of the items already there filled in.
 5. Paying: the pull requests for a payable item, the notices for one that is not, and the rule on versions.
-6. The comment on a pull request that touches an item.
-7. Installing, end to end on the first adopters.
-8. Widening: more connections, and mechanical checks beyond the first version's.
 
 ## What proves the first version
 
-- On public repositories that are not ours, Heron runs without posting anything and is measured against answers checked by hand: the items its scan finds, its verdict on each item's state, the reasons it infers where a reason is already written down, the change sets it builds where an item was really removed, and what one reading costs.
 - On the first adopters, Heron runs end to end. Each reading of upstream made by hand during A2UIVerse's Phase 21, its move to A2UI v1.0, is a test case: what Heron's dashboard should have shown at that moment.
 
 ## Out of the first version
 
-A hosted agent, a setup UI, Cargo, Go and other ecosystems, forges other than GitHub, and Salmon, the contribution pack.
+A hosted agent, a setup UI, Cargo, Go and other ecosystems, forges other than GitHub, a model in the router connected by the contract, connections beyond the first, mechanical checks beyond the first version's, and Salmon, the contribution pack.
 
 ## Name and repository
 
-The name is Heron. The repository is `retz8/heron`, public from its first commit, under the Apache License 2.0. The npm package takes a free name, reserved early.
+The name is Heron. The repository is `retz8/heron`, public from its first commit, under the Apache License 2.0.
 
 ## First adopters
 
@@ -207,11 +203,10 @@ The name is Heron. The repository is `retz8/heron`, public from its first commit
 - How each connection Heron provides holds the agent to reading and editing files with no network, and how the reading job's model credential is kept out of what it puts out.
 - For which kinds a program can build the diff of a mechanical pull request.
 - What the installed workflow file pins Heron to, and who moves the pin.
-- The pass marks for the measured proofs.
 - How an item is known as the same item when its name changes.
 - How false wait candidates are dropped.
-- Whether the agent also finds copied code and workarounds that leave no trace the scan finds, judged on what the scan misses on the corpus.
+- Which changes the router drops, and how many items with no trace are lost with them.
+- What Heron does when a person declines the trace proposed for an item.
 - How many pull requests Heron keeps open at once.
 - Where the cache lives.
 - What Heron does when another bot's pull request covers the same bump.
-- The npm package's name.

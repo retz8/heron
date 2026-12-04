@@ -11,7 +11,7 @@ Heron is not ready for use yet. [`SPEC.md`](SPEC.md) is its design.
 
 ## Development
 
-The repo's root is the package, managed with npm. It is written in TypeScript and published as ES modules only.
+The repo's root is the package, managed with npm. It is written in TypeScript and built as ES modules only.
 
 | Step | Command | Tool |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Task 1.1 — The scan's frame
 
-The frame every other part of the scan plugs into: the tracked files of a checkout read, the item and its identity, the machine-readable output and the report for a person. Sub-task 1.1 of `_dev/TODO.md`, under `_dev/docs/spec/phase-1-scan-and-preview.md`.
+The frame every other part of the scan plugs into: the tracked files of a checkout read, the item and its identity, the machine-readable output and the report for a person. Sub-task 1.1 of `_dev/TODO.md`, under `_dev/docs/spec/phase-1-scan.md`.
 
 ## Scope
 
