@@ -10,7 +10,7 @@ The scan: the five kinds of item, npm and PyPI, read-only on any repo.
 Spec: `_dev/docs/spec/phase-1-scan.md`
 
 - [x] **1.1** The scan's frame: the tracked files of a checkout read, the item and its identity, and the machine-readable output.
-- [ ] **1.2** npm: patches, overrides and caps, with pins by policy.
+- [WIP] **1.2** npm: patches, overrides and caps, with pins by policy.
 - [ ] **1.3** PyPI: the manifests, overrides, caps and constraints, with pins by policy.
 - [ ] **1.4** Hold-backs in Renovate and Dependabot config.
 - [ ] **1.5** Copied code.
@@ -34,3 +34,4 @@ The pull requests for a payable item, the notices for one that is not, and the r
 - A model in the router, connected by the contract.
 - More connections to agent runners.
 - Mechanical checks beyond the first version's.
+- pnpm's and Yarn's `packageExtensions` and pnpm's `peerDependencyRules`.
