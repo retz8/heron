@@ -22,7 +22,7 @@ The repo's root is the package, managed with npm. It is written in TypeScript an
 | Lint and check formatting | `npm run lint` | Biome |
 | Format and fix | `npm run format` | Biome |
 
-The tests build small git repos in the system's temporary directory and run made-up finders over them.
+The tests build small git repos in the system's temporary directory and run finders over them: made-up ones for the frame, and the scan's own.
 
 ## License
 

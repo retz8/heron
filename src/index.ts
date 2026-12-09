@@ -15,6 +15,8 @@ export type {
   WrittenLink,
 } from "./scan/item.js";
 export { entryKey, KINDS } from "./scan/item.js";
+export type { PatchFacts } from "./scan/npm/index.js";
+export { npmCapFinder, npmFinders, npmOverrideFinder, npmPatchFinder } from "./scan/npm/index.js";
 export type {
   AddedLinks,
   FileContext,
