@@ -34,7 +34,11 @@ A range with an upper bound and no lower bound is always a cap. A range with no 
 
 ### 3. Which config covers which manifest
 
-uv's `add-bounds`, in `[tool.uv]` of a `pyproject.toml` or at the top level of a `uv.toml`, and PDM's `strategy.save`, under `[strategy]` in a `pdm.toml`, cover every `pyproject.toml` in their own directory and below. Where two disagree, the nearest one wins, and a `uv.toml` wins over `[tool.uv]` in the same directory. That precedence is checked against uv's own documentation when this sub-task is built.
+uv's `add-bounds`, in `[tool.uv]` of a `pyproject.toml` or at the top level of a `uv.toml`, is read where uv reads it. For a member of a uv workspace, a `pyproject.toml` whose directory the `members` of a `[tool.uv.workspace]` above it name and its `exclude` does not, the search starts at the workspace root; for any other `pyproject.toml`, at its own directory. Going up from there, the first directory with a `uv.toml`, or with a `pyproject.toml` that has a `[tool.uv]` table, decides, and a `uv.toml` wins over `[tool.uv]` in the same directory. Where the config that decides has no `add-bounds`, uv's default applies.
+
+PDM's `strategy.save`, under `[strategy]` in a `pdm.toml`, covers every `pyproject.toml` in its own directory and below, the nearest one winning.
+
+Between uv's setting and PDM's, the one found nearer wins.
 
 ### 4. An exact pin
 
