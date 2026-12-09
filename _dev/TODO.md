@@ -11,7 +11,7 @@ Spec: `_dev/docs/spec/phase-1-scan.md`
 
 - [x] **1.1** The scan's frame: the tracked files of a checkout read, the item and its identity, and the machine-readable output.
 - [x] **1.2** npm: patches, overrides and caps, with pins by policy.
-- [ ] **1.3** PyPI: the manifests, overrides, caps and constraints, with pins by policy.
+- [WIP] **1.3** PyPI: the manifests, overrides, caps and constraints, with pins by policy.
 - [ ] **1.4** Hold-backs in Renovate and Dependabot config.
 - [ ] **1.5** Copied code.
 - [ ] **1.6** Workarounds, and a link at an item's own place attached to that item.
