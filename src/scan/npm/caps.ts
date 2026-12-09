@@ -46,10 +46,7 @@ export const npmCapFinder: Finder = {
         if (checked !== undefined) dependencies.push(checked);
       }
     }
-    return [
-      ...judge(dependencies, configured),
-      ...judge(catalogEntries(view, valueAt(tree, "workspaces"), ["workspaces"]), configured),
-    ];
+    return [...judge(dependencies, configured), ...judge(bunCatalogs(view, tree), configured)];
   },
 };
 
@@ -71,6 +68,19 @@ function catalogEntries(view: NpmView, node: TreeNode | undefined, at: string[])
     }
   }
   return checked;
+}
+
+/**
+ * Bun's catalogs: under `workspaces`, or, as Bun reads them, at the top of a `package.json` that
+ * has `workspaces` with no catalog under it.
+ */
+function bunCatalogs(view: NpmView, tree: TreeNode): Checked[] {
+  const workspaces = valueAt(tree, "workspaces");
+  if (workspaces === undefined) return [];
+  const inside =
+    valueAt(workspaces, "catalog")?.type === "object" ||
+    valueAt(workspaces, "catalogs")?.type === "object";
+  return inside ? catalogEntries(view, workspaces, ["workspaces"]) : catalogEntries(view, tree, []);
 }
 
 /**

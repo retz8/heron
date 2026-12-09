@@ -46,7 +46,7 @@ pnpm's `overrides` and `patchedDependencies` are read both from the `pnpm` field
 
 ### 8. Catalogs
 
-An entry of pnpm's `catalog` and `catalogs` in `pnpm-workspace.yaml`, and of Bun's `workspaces.catalog` and `workspaces.catalogs` in `package.json`, is a cap item when its range is a cap. It sits at the catalog entry, its form is a dependency, and its key is the section plus the package. A `catalog:` reference in a `package.json` is not an item.
+An entry of pnpm's `catalog` and `catalogs` in `pnpm-workspace.yaml`, and of Bun's `workspaces.catalog` and `workspaces.catalogs` in `package.json`, is a cap item when its range is a cap. Bun's top-level `catalog` and `catalogs` are read as Bun reads them: when the `package.json` has `workspaces` with no catalog under it. It sits at the catalog entry, its form is a dependency, and its key is the section plus the package. A `catalog:` reference in a `package.json` is not an item.
 
 ### 9. Overrides and patches wherever written
 

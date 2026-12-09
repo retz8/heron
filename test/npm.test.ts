@@ -317,6 +317,26 @@ describe("npm caps", () => {
       ]);
     });
 
+    it("reads Bun's top-level catalogs only when workspaces holds none", async () => {
+      const result = await caps({
+        "a/package.json": json({
+          workspaces: ["packages/*"],
+          catalog: { react: "~19.0.0" },
+          catalogs: { testing: { jest: "~30.0.0" } },
+        }),
+        "b/package.json": json({
+          workspaces: { packages: ["packages/*"], catalog: { vue: "~3.5.0" } },
+          catalog: { react: "~19.0.0" },
+        }),
+        "c/package.json": json({ catalog: { react: "~19.0.0" } }),
+      });
+      expect(result.items.map((item) => item.id)).toEqual([
+        "version-cap:a/package.json:catalog:react",
+        "version-cap:a/package.json:catalogs.testing:jest",
+        "version-cap:b/package.json:workspaces.catalog:vue",
+      ]);
+    });
+
     it("judges a catalog's pin policy over its own entries", async () => {
       const result = await caps({
         "pnpm-workspace.yaml": "catalog:\n  a: 1.0.0\n  b: 2.0.0\n",
