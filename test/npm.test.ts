@@ -287,7 +287,7 @@ describe("npm caps", () => {
           dependencies: { react: "catalog:", "react-dom": "catalog:react17" },
         }),
       });
-      expect(result.items.map((item) => [item.id, item.place.start])).toEqual([
+      expect(result.items.map((item) => [item.id, item.place?.start])).toEqual([
         ["version-cap:pnpm-workspace.yaml:catalog:react", 4],
         ["version-cap:pnpm-workspace.yaml:catalog:zod", 6],
         ["version-cap:pnpm-workspace.yaml:catalogs.react17:react-dom", 10],
@@ -632,7 +632,7 @@ describe("npm patches", () => {
         "patches/README.md": "notes\n",
         "patches/not-patch-package.patch": header,
       });
-      expect(result.items.map((item) => [item.file, item.key, item.place.end])).toEqual([
+      expect(result.items.map((item) => [item.file, item.key, item.place?.end])).toEqual([
         ["patches/@s+parent++@s+child+2.0.0.patch", "@s/parent > @s/child", 3],
         ["patches/@types+node+20.1.0.patch", "@types/node", 3],
         ["patches/devonly+1.0.0.dev.patch", "devonly", 3],

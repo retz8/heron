@@ -23,7 +23,7 @@ function renderItem(item: Item) {
     kind: item.kind,
     file: item.file,
     key: item.key,
-    place: { start: item.place.start, end: item.place.end },
+    place: item.place === null ? null : { start: item.place.start, end: item.place.end },
     links: item.links.map(({ link, comment }) => ({ link, comment })),
     facts: renderFacts(item),
   };

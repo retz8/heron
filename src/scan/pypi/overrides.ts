@@ -1,4 +1,4 @@
-import { entryKey, type FoundItem } from "../item.js";
+import { entryKey, type FoundItem, type Place } from "../item.js";
 import { baseName } from "../paths.js";
 import type { Finder } from "../scan.js";
 import { normalizeName, parseRequirement } from "./requirement.js";
@@ -44,12 +44,7 @@ function uvOverrides(section: string[], node: TomlNode | undefined): FoundItem[]
   return items;
 }
 
-function override(
-  section: string[],
-  name: string,
-  value: string,
-  place: FoundItem["place"],
-): FoundItem {
+function override(section: string[], name: string, value: string, place: Place): FoundItem {
   const pkg = normalizeName(name);
   return {
     kind: "override",

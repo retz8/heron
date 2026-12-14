@@ -1,6 +1,12 @@
-import { type Commit, compareText, type HistoryQuery, OpenCheckout } from "./checkout.js";
+import {
+  type Commit,
+  compareText,
+  type HistoryQuery,
+  lineCountOf,
+  OpenCheckout,
+} from "./checkout.js";
 import { IdentityRegistry } from "./identity.js";
-import { checkFoundItem, type FoundItem, type Item, type WrittenLink } from "./item.js";
+import { checkFoundItem, type FoundItem, type Item, type Place, type WrittenLink } from "./item.js";
 
 /** What a finder sees of the checkout. */
 export interface Repo {
@@ -14,8 +20,17 @@ export interface Repo {
   read(path: string): Promise<string | undefined>;
   /** Reads a tracked file when it is text. A file that is not text gives undefined, with no warning. */
   readIfText(path: string): Promise<string | undefined>;
+  /** Whether a path is a directory that holds tracked files, at any depth; never the root. */
+  isTrackedDirectory(path: string): boolean;
+  /**
+   * How many lines a tracked file has, text or not; undefined, with a warning, when it cannot be
+   * read, and undefined, with no warning, when it is not tracked.
+   */
+  lineCount(path: string): Promise<number | undefined>;
   /** The commits of the checkout's history, newest first. */
   log(query?: HistoryQuery): Promise<Commit[]>;
+  /** Whether the checkout's history is cut: a shallow clone. */
+  isShallow(): Promise<boolean>;
 }
 
 /** What a finder sees while it finds the items of one file. */
@@ -33,6 +48,30 @@ export interface Finder {
   pick(repo: Repo): readonly string[] | Promise<readonly string[]>;
   /** The items in one picked file. */
   find(context: FileContext): readonly FoundItem[] | Promise<readonly FoundItem[]>;
+}
+
+/** What a whole-repo finder sees: the checkout, and a way to record a warning about any file. */
+export interface RepoContext extends Repo {
+  /** Records a warning about a file, or about no one file when `file` is null. */
+  warn(file: string | null, message: string): void;
+}
+
+/** An item as a whole-repo finder returns it: it names its own file. */
+export type LocatedItem = FoundItem & {
+  /**
+   * The tracked file the item is in, from the repo's root; for copied code, the copied unit, a
+   * tracked file or a directory that holds tracked files.
+   */
+  readonly file: string;
+};
+
+/**
+ * A finder run in the first stage over the whole repo at once, for a kind whose items are not
+ * found one file at a time.
+ */
+export interface RepoFinder {
+  readonly name: string;
+  findInRepo(context: RepoContext): readonly LocatedItem[] | Promise<readonly LocatedItem[]>;
 }
 
 /** Links added to an item already found, named by its identity string. */
@@ -56,7 +95,7 @@ export interface SecondStageFinder {
 export interface ScanOptions {
   /** The root of a git checkout. */
   readonly directory: string;
-  readonly finders?: readonly Finder[];
+  readonly finders?: readonly (Finder | RepoFinder)[];
   readonly secondStage?: readonly SecondStageFinder[];
 }
 
@@ -98,12 +137,34 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
 
   const firstFound: Pending[] = [];
   for (const [index, finder] of (options.finders ?? []).entries()) {
+    if ("findInRepo" in finder) {
+      const context: RepoContext = {
+        ...repoView(checkout, warnings, finder.name),
+        warn: (file, message) => warnings.add(file, finder.name, message),
+      };
+      const found = await attempt(
+        finder.name,
+        null,
+        warnings,
+        () => finder.findInRepo(context),
+        "failed on the repo",
+      );
+      for (const item of listOf(found, finder.name, null, warnings, "items")) {
+        const file = located(item, checkout, finder.name, warnings);
+        if (file === undefined) continue;
+        const { file: _file, ...rest } = item;
+        const accepted = accept(rest as FoundItem, finder.name, file, warnings, checkout);
+        if (accepted !== undefined)
+          firstFound.push({ found: accepted, file, finder: index, seq: seq++ });
+      }
+      continue;
+    }
     const files = await pickFiles(finder.name, checkout, warnings, (repo) => finder.pick(repo));
     for (const file of files) {
       const context = fileContext(checkout, warnings, finder.name, file);
       const found = await attempt(finder.name, file, warnings, () => finder.find(context));
       for (const item of listOf(found, finder.name, file, warnings, "items")) {
-        const accepted = accept(item, finder.name, file, warnings);
+        const accepted = accept(item, finder.name, file, warnings, checkout);
         if (accepted !== undefined)
           firstFound.push({ found: accepted, file, finder: index, seq: seq++ });
       }
@@ -123,7 +184,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
       const found = await attempt(finder.name, file, warnings, () => finder.find(context, frozen));
       if (found === undefined) continue;
       for (const item of listOf(found.items, finder.name, file, warnings, "items")) {
-        const accepted = accept(item, finder.name, file, warnings);
+        const accepted = accept(item, finder.name, file, warnings, checkout);
         if (accepted !== undefined)
           secondFound.push({ found: accepted, file, finder: index, seq: seq++ });
       }
@@ -163,8 +224,8 @@ function assign(pending: Pending[], registry: IdentityRegistry): Building[] {
   pending.sort(
     (a, b) =>
       compareText(a.file, b.file) ||
-      a.found.place.start - b.found.place.start ||
-      a.found.place.end - b.found.place.end ||
+      startOf(a.found.place) - startOf(b.found.place) ||
+      endOf(a.found.place) - endOf(b.found.place) ||
       compareText(a.found.kind, b.found.kind) ||
       compareText(a.found.key, b.found.key) ||
       a.finder - b.finder ||
@@ -186,10 +247,30 @@ function assign(pending: Pending[], registry: IdentityRegistry): Building[] {
 function compareItems(a: Item, b: Item): number {
   return (
     compareText(a.file, b.file) ||
-    a.place.start - b.place.start ||
-    a.place.end - b.place.end ||
+    startOf(a.place) - startOf(b.place) ||
+    endOf(a.place) - endOf(b.place) ||
     compareText(a.id, b.id)
   );
+}
+
+/** A place's first line; an item with no place comes before every line of its file. */
+const startOf = (place: Place | null) => place?.start ?? 0;
+const endOf = (place: Place | null) => place?.end ?? 0;
+
+/** The file a whole-repo finder's item names, or undefined, with a warning, when it names none. */
+function located(
+  item: LocatedItem,
+  checkout: OpenCheckout,
+  finder: string,
+  warnings: Warnings,
+): string | undefined {
+  const file = (item as { file?: unknown } | null)?.file;
+  if (typeof file === "string" && (checkout.isTracked(file) || checkout.isTrackedDirectory(file))) {
+    return file;
+  }
+  const what = typeof file === "string" ? `names ${file}, which` : "names no file, so it";
+  warnings.add(null, finder, `an item ${what} is not tracked; it is left out`);
+  return undefined;
 }
 
 /** A finder's list, or an empty one, with a warning, when what it gave is not a list. */
@@ -212,8 +293,10 @@ function accept(
   finder: string,
   file: string,
   warnings: Warnings,
+  checkout: OpenCheckout,
 ): FoundItem | undefined {
   let problem = checkFoundItem(item);
+  if (problem === undefined) problem = checkPlacement(item, file, checkout);
   if (problem === undefined) {
     try {
       return structuredClone(item);
@@ -223,6 +306,19 @@ function accept(
   }
   warnings.add(file, finder, `${problem}; it is left out`);
   return undefined;
+}
+
+/**
+ * Why an item does not fit its file, or undefined when it does: only a copied-code item may sit at
+ * a directory, and an item at a directory has no place, while an item in a file has one.
+ */
+function checkPlacement(item: FoundItem, file: string, checkout: OpenCheckout): string | undefined {
+  const what = `the ${item.kind} item ${JSON.stringify(item.key)}`;
+  if (checkout.isTracked(file)) {
+    return item.place === null ? `${what} is in a file and has no place` : undefined;
+  }
+  if (item.kind !== "copied-code") return `${what} is at a directory, and only copied code may be`;
+  return item.place === null ? undefined : `${what} is at a directory and has a place`;
 }
 
 /** The files a finder picked that it may find items in: the tracked ones. */
@@ -249,12 +345,12 @@ async function attempt<T>(
   file: string | null,
   warnings: Warnings,
   step: () => T | Promise<T>,
+  what = file === null ? "failed while picking its files" : "failed on this file",
 ): Promise<T | undefined> {
   try {
     return await step();
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    const what = file === null ? "failed while picking its files" : "failed on this file";
     warnings.add(file, finder, `${what}: ${reason}`);
     return undefined;
   }
@@ -277,7 +373,16 @@ function repoView(checkout: OpenCheckout, warnings: Warnings, finder: string): R
       if (loaded.state === "unreadable") warnings.add(path, finder, loaded.message);
       return undefined;
     },
+    isTrackedDirectory: (path) => checkout.isTrackedDirectory(path),
+    lineCount: async (path) => {
+      const loaded = await checkout.load(path);
+      if (loaded.state === "text") return lineCountOf(loaded.text);
+      if (loaded.state === "not-text") return loaded.lines;
+      if (loaded.state === "unreadable") warnings.add(path, finder, loaded.message);
+      return undefined;
+    },
     log: (query) => checkout.log(query),
+    isShallow: () => checkout.isShallow(),
   };
 }
 

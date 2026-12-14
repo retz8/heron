@@ -1,7 +1,7 @@
 import { rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Finder, Item, SecondStageFinder } from "../src/index.js";
+import type { Finder, Item, RepoFinder, SecondStageFinder } from "../src/index.js";
 import { renderJson, ScanRefused, scan } from "../src/index.js";
 import { depsFinder, overFinder } from "./helpers/finders.js";
 import { makeRepo, tempDir } from "./helpers/repo.js";
@@ -257,7 +257,7 @@ describe("the two stages", () => {
       }),
     };
     const result = await scan({ directory: repo.root, finders: [depsFinder], secondStage: [late] });
-    expect(result.items.map((item) => [item.place.start, item.id])).toEqual([
+    expect(result.items.map((item) => [item.place?.start, item.id])).toEqual([
       [1, "version-cap:a.deps:left (2)"],
       [3, "version-cap:a.deps:left"],
     ]);
@@ -586,11 +586,86 @@ describe("the machine-readable output", () => {
       "a.deps": "zed ~1.0.0\n",
     });
     const result = await scan({ directory: repo.root, finders: [overFinder, depsFinder] });
-    expect(result.items.map((item) => `${item.file}:${item.place.start}`)).toEqual([
+    expect(result.items.map((item) => `${item.file}:${item.place?.start}`)).toEqual([
       "a.deps:1",
       "a.over:1",
       "b.deps:1",
       "b.deps:2",
+    ]);
+  });
+});
+
+describe("a finder over the whole repo", () => {
+  const copy = { unit: "directory" };
+
+  it("puts a copied-code item at a directory that holds tracked files, with no place", async () => {
+    const repo = await makeRepo({ "lib/a/x.c": "x\n", "lib/b.c": "b\n" });
+    const finder: RepoFinder = {
+      name: "whole",
+      findInRepo: () => [
+        { kind: "copied-code", file: "lib/a", key: "copy", place: null, facts: copy },
+        {
+          kind: "copied-code",
+          file: "lib/b.c",
+          key: "copy",
+          place: { start: 1, end: 1 },
+          facts: copy,
+        },
+      ],
+    };
+    const result = await scan({ directory: repo.root, finders: [finder] });
+    expect(result.items.map((item) => [item.id, item.place])).toEqual([
+      ["copied-code:lib/a:copy", null],
+      ["copied-code:lib/b.c:copy", { start: 1, end: 1 }],
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("leaves out, with a warning, an item at an untracked path, at a directory of another kind, or placed wrong", async () => {
+    const repo = await makeRepo({ "lib/a/x.c": "x\n" });
+    const finder: RepoFinder = {
+      name: "whole",
+      findInRepo: () => [
+        { kind: "copied-code", file: "nowhere", key: "copy", place: null, facts: copy },
+        {
+          kind: "version-cap",
+          file: "lib/a",
+          key: "k",
+          place: { start: 1, end: 1 },
+          facts: capFacts("k"),
+        },
+        {
+          kind: "copied-code",
+          file: "lib/a",
+          key: "copy",
+          place: { start: 1, end: 1 },
+          facts: copy,
+        },
+        { kind: "copied-code", file: "lib/a/x.c", key: "copy", place: null, facts: copy },
+      ],
+    };
+    const result = await scan({ directory: repo.root, finders: [finder] });
+    expect(result.items).toEqual([]);
+    expect(result.warnings.map((w) => `${w.file}: ${w.message}`)).toEqual([
+      "null: an item names nowhere, which is not tracked; it is left out",
+      'lib/a: the copied-code item "copy" is at a directory and has a place; it is left out',
+      'lib/a: the version-cap item "k" is at a directory, and only copied code may be; it is left out',
+      'lib/a/x.c: the copied-code item "copy" is in a file and has no place; it is left out',
+    ]);
+  });
+
+  it("turns a throw into a warning about no one file, and keeps the other finders' items", async () => {
+    const repo = await makeRepo({ "a.deps": "left ~1.0.0\n" });
+    const finder: RepoFinder = {
+      name: "whole",
+      findInRepo: () => {
+        throw new Error("boom");
+      },
+    };
+    const result = await scan({ directory: repo.root, finders: [finder, depsFinder] });
+    expect(result.items.map((item) => item.id)).toEqual(["version-cap:a.deps:left"]);
+    expect(result.warnings).toEqual([
+      { file: null, finder: "whole", message: "failed on the repo: boom" },
     ]);
   });
 });

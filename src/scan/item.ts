@@ -79,16 +79,30 @@ export type JsonValue =
 interface FoundBase {
   /** What tells the item apart within its file. Never a line number or an array index. */
   readonly key: string;
-  readonly place: Place;
   readonly links?: readonly WrittenLink[];
 }
 
 /** An item as a finder returns it. The frame adds its file and its identity. */
 export type FoundItem =
-  | (FoundBase & { readonly kind: "version-cap"; readonly facts: VersionCapFacts })
-  | (FoundBase & { readonly kind: "override"; readonly facts: OverrideFacts })
   | (FoundBase & {
-      readonly kind: "patch" | "copied-code" | "workaround";
+      readonly kind: "version-cap";
+      readonly place: Place;
+      readonly facts: VersionCapFacts;
+    })
+  | (FoundBase & {
+      readonly kind: "override";
+      readonly place: Place;
+      readonly facts: OverrideFacts;
+    })
+  | (FoundBase & {
+      readonly kind: "patch" | "workaround";
+      readonly place: Place;
+      readonly facts: JsonValue;
+    })
+  | (FoundBase & {
+      readonly kind: "copied-code";
+      /** Null when the copied unit is a directory, which has no place. */
+      readonly place: Place | null;
       readonly facts: JsonValue;
     });
 
@@ -104,7 +118,10 @@ export type Item = FoundItem & {
   /** The identity as one string. */
   readonly id: string;
   readonly identity: Identity;
-  /** The tracked file the item is in, as a path from the repo's root. */
+  /**
+   * The tracked file the item is in, as a path from the repo's root; for copied code, the copied
+   * unit itself, a tracked file or a directory that holds tracked files.
+   */
   readonly file: string;
   readonly links: readonly WrittenLink[];
 };
@@ -131,7 +148,11 @@ export function checkFoundItem(value: unknown): string | undefined {
   }
   if (typeof key !== "string" || key === "") return `a ${kind} item has no key`;
   const what = `the ${kind} item ${JSON.stringify(key)}`;
-  if (!isRecord(place) || !isLine(place.start) || !isLine(place.end) || place.end < place.start) {
+  const placeless = kind === "copied-code" && place === null;
+  if (
+    !placeless &&
+    (!isRecord(place) || !isLine(place.start) || !isLine(place.end) || place.end < place.start)
+  ) {
     return `${what} has no valid place`;
   }
   if (links !== undefined) {

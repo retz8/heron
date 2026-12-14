@@ -1,5 +1,13 @@
 export { FORMAT_VERSION, renderJson } from "./render/json.js";
 export type { Commit, HistoryQuery } from "./scan/checkout.js";
+export type {
+  CopiedCodeFacts,
+  CopyOrigin,
+  CopySignal,
+  WrittenInCommit,
+  WrittenInFile,
+} from "./scan/copied-code/index.js";
+export { copiedCodeFinder } from "./scan/copied-code/index.js";
 export { ScanRefused } from "./scan/git.js";
 export { identityString } from "./scan/identity.js";
 export type {
@@ -25,7 +33,10 @@ export type {
   AddedLinks,
   FileContext,
   Finder,
+  LocatedItem,
   Repo,
+  RepoContext,
+  RepoFinder,
   Scanned,
   ScanOptions,
   ScanResult,

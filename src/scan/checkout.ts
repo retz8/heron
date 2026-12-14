@@ -20,7 +20,7 @@ export interface HistoryQuery {
 /** What reading one tracked file gave. */
 export type Loaded =
   | { readonly state: "text"; readonly text: string }
-  | { readonly state: "not-text" }
+  | { readonly state: "not-text"; readonly lines: number }
   | { readonly state: "absent" }
   | { readonly state: "unreadable"; readonly message: string };
 
@@ -28,6 +28,8 @@ export type Loaded =
 export class OpenCheckout {
   readonly #cache = new Map<string, Promise<Loaded>>();
   readonly #tracked: ReadonlySet<string>;
+  #directories: ReadonlySet<string> | undefined;
+  #shallow: Promise<boolean> | undefined;
 
   private constructor(
     /** The absolute path of the repo's root. */
@@ -73,6 +75,28 @@ export class OpenCheckout {
 
   isTracked(path: string): boolean {
     return this.#tracked.has(path);
+  }
+
+  /** Whether a path is a directory that holds tracked files, at any depth; never the root. */
+  isTrackedDirectory(path: string): boolean {
+    if (this.#directories === undefined) {
+      const directories = new Set<string>();
+      for (const file of this.files) {
+        for (let slash = file.indexOf("/"); slash !== -1; slash = file.indexOf("/", slash + 1)) {
+          directories.add(file.slice(0, slash));
+        }
+      }
+      this.#directories = directories;
+    }
+    return this.#directories.has(path);
+  }
+
+  /** Whether the checkout's history is cut: a shallow clone. */
+  isShallow(): Promise<boolean> {
+    this.#shallow ??= runGit(this.root, ["rev-parse", "--is-shallow-repository"]).then(
+      (output) => output.toString("utf8").trim() === "true",
+    );
+    return this.#shallow;
   }
 
   /** Reads a tracked file from the working tree, once per scan. */
@@ -165,14 +189,32 @@ async function loadFile(absolutePath: string): Promise<Loaded> {
     if (code === "ENOENT" || code === "ENOTDIR") return ABSENT;
     return { state: "unreadable", message: `could not be read (${code ?? "unknown error"})` };
   }
-  if (bytes.includes(0)) return { state: "not-text" };
+  if (bytes.includes(0)) return { state: "not-text", lines: lineCountOf(bytes) };
   let text: string;
   try {
     text = decoder.decode(bytes);
   } catch {
-    return { state: "not-text" };
+    return { state: "not-text", lines: lineCountOf(bytes) };
   }
   return { state: "text", text };
+}
+
+/**
+ * How many lines a file has: one more than its newlines, unless it ends with one. An empty file
+ * has one line.
+ */
+export function lineCountOf(content: string | Uint8Array): number {
+  if (content.length === 0) return 1;
+  let count = 0;
+  let endsWithNewline: boolean;
+  if (typeof content === "string") {
+    for (let at = content.indexOf("\n"); at !== -1; at = content.indexOf("\n", at + 1)) count++;
+    endsWithNewline = content.endsWith("\n");
+  } else {
+    for (let at = content.indexOf(0x0a); at !== -1; at = content.indexOf(0x0a, at + 1)) count++;
+    endsWithNewline = content.at(-1) === 0x0a;
+  }
+  return endsWithNewline ? count : count + 1;
 }
 
 /** Orders strings by their character codes, the same on every machine and in every locale. */
