@@ -25,12 +25,12 @@ First, every finder runs on the checkout alone, with no view of what the others 
 Every item, whatever its kind, carries:
 
 - its kind, one of the five
-- its file, the tracked file it is in, as a path from the repo's root
+- its file, the tracked file it is in, as a path from the repo's root; for copied code, the copied unit itself, a tracked file or a directory that holds tracked files
 - its key, what tells it apart within that file
 - its place, the line span of the entry in that file
 - its written links, the links found at the item's own place, with the comment text they sit in
 
-Place is required on every item. The package and its ecosystem are not among these; they sit in the kind's own facts.
+Place is required on every item except a copied-code item whose file is a directory, which has none. The package and its ecosystem are not among these; they sit in the kind's own facts.
 
 ### 4. Who fixes a kind's own facts
 
@@ -74,7 +74,7 @@ The output is one JSON document with four parts:
 - a format version
 - what was scanned: the commit the checkout is at; where the checkout sits on disk is left out
 - the items, in one list, ordered by file and then by place, each carrying its identity as its three parts and as one string the frame builds; workaround candidates are in the same list with their kind
-- the warnings: what the scan could not read or parse, each with its file
+- the warnings: what the scan could not read or parse, each with its file, or with none when it is about no one file
 
 It carries no timestamp, no duration and no version of Heron. The same checkout gives the same bytes on every scan.
 

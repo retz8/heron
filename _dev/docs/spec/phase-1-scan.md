@@ -46,7 +46,7 @@ An entry in Renovate or Dependabot config that holds back versions of packages i
 
 ### 10. Copied code
 
-Copied code is found in a vendoring tool's manifest, in git subtree trailers read from the history, in a comment saying the file is copied, vendored, adapted or ported from a link, and in a conventional vendor directory name. Each copied unit, one subdirectory or one file, is one item. A copy with no written origin is handled by reading. A vendor directory written by another ecosystem's package manager is not counted. Git submodules are not copies.
+Copied code is found in a vendoring tool's manifest, in git subtree trailers read from the history, in a comment saying the file is copied, vendored, adapted, ported, taken or borrowed from a link, and in a conventional vendor directory name. Each copied unit, one subdirectory or one file, is one item. A copy with no written origin is handled by reading. A vendor directory written by another ecosystem's package manager is not counted. Git submodules are not copies.
 
 ### 11. Workarounds
 
@@ -58,4 +58,4 @@ A link, and the comment text it sits in, found at an item's own place belongs to
 
 ### 13. An item's identity
 
-Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector or the link; for a `workaround for` comment with no link, the text after `workaround for`.
+Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector or the link; for copied code, whose file is the copied unit itself, a fixed word; for a `workaround for` comment with no link, the text after `workaround for`.
