@@ -42,7 +42,7 @@ An exact pin is a cap unless its manifest pins by policy: every direct dependenc
 
 ### 9. Hold-backs in Renovate and Dependabot config
 
-An entry in Renovate or Dependabot config that holds back versions of packages it names, by name or by name pattern, is a cap item. An entry matching every package is not. Presets extended from elsewhere are not fetched. A hold-back written in two places is two items, each at its own place.
+An entry in Renovate or Dependabot config that holds back versions of packages it names, by name or by name pattern, is one cap item for each package it names. An entry matching every package is not. Presets extended from elsewhere are not fetched. A hold-back written in two places is two items, each at its own place.
 
 ### 10. Copied code
 
@@ -58,4 +58,4 @@ A link, and the comment text it sits in, found at an item's own place belongs to
 
 ### 13. An item's identity
 
-Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector, the rule or the link; for a `workaround for` comment with no link, the text after `workaround for`.
+Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector or the link; for a `workaround for` comment with no link, the text after `workaround for`.

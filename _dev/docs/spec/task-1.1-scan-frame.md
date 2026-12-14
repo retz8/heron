@@ -40,8 +40,9 @@ This sub-task fixes the facts of the override and of the version cap, the kinds 
 
 - the ecosystem, npm or PyPI, which may be absent on a Renovate rule
 - the package, a name or a name pattern, with which of the two it is
-- the range as written
+- the range as written, absent on an update-bot rule that writes none
 - the form: a dependency, a constraint or an update-bot rule
+- on an update-bot rule: which bot it belongs to, the ignored versions as written, and the update types held back as written
 
 The range is not interpreted. Which rule made the entry a cap is not recorded.
 
