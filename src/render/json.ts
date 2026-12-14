@@ -32,8 +32,16 @@ function renderItem(item: Item) {
 function renderFacts(item: Item): JsonValue {
   switch (item.kind) {
     case "version-cap": {
-      const { ecosystem, package: pkg, range, form } = item.facts;
-      return { ecosystem, package: { name: pkg.name, match: pkg.match }, range, form };
+      const facts = item.facts;
+      const { ecosystem, package: pkg, range, form } = facts;
+      const common = { ecosystem, package: { name: pkg.name, match: pkg.match }, range, form };
+      if (facts.form !== "update-bot-rule") return common;
+      return {
+        ...common,
+        bot: facts.bot,
+        ignoredVersions: facts.ignoredVersions === null ? null : [...facts.ignoredVersions],
+        updateTypes: facts.updateTypes === null ? null : [...facts.updateTypes],
+      };
     }
     case "override": {
       const { ecosystem, package: pkg, selector, value } = item.facts;

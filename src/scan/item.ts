@@ -19,17 +19,40 @@ export interface WrittenLink {
   readonly comment: string;
 }
 
-export interface VersionCapFacts {
+interface VersionCapBase {
   /** Absent (null) on a Renovate rule that names no ecosystem. */
   readonly ecosystem: Ecosystem | null;
   readonly package: {
     readonly name: string;
     readonly match: "name" | "pattern";
   };
+}
+
+/** A cap written as a dependency's or a constraint's range. */
+export interface ManifestCapFacts extends VersionCapBase {
   /** The range as written, not interpreted. */
   readonly range: string;
-  readonly form: "dependency" | "constraint" | "update-bot-rule";
+  readonly form: "dependency" | "constraint";
 }
+
+export type UpdateBot = "renovate" | "dependabot";
+
+/**
+ * A cap written as a rule of an update bot. A rule with no range, no ignored versions and no
+ * update types holds back every update.
+ */
+export interface UpdateBotCapFacts extends VersionCapBase {
+  /** The range as written, not interpreted; absent (null) when the rule writes none. */
+  readonly range: string | null;
+  readonly form: "update-bot-rule";
+  readonly bot: UpdateBot;
+  /** The ignored versions as written; absent (null) when the rule writes none. */
+  readonly ignoredVersions: readonly string[] | null;
+  /** The update types held back, in the bot's own words; absent (null) when the rule names none. */
+  readonly updateTypes: readonly string[] | null;
+}
+
+export type VersionCapFacts = ManifestCapFacts | UpdateBotCapFacts;
 
 export interface OverrideFacts {
   readonly ecosystem: Ecosystem;
@@ -134,15 +157,23 @@ function checkCapFacts(facts: unknown): string | undefined {
   if (pkg.match !== "name" && pkg.match !== "pattern") {
     return "does not say whether its package is a name or a pattern";
   }
-  if (typeof facts.range !== "string") return "has no range";
-  if (
-    facts.form !== "dependency" &&
-    facts.form !== "constraint" &&
-    facts.form !== "update-bot-rule"
-  ) {
-    return "has an unknown form";
+  if (facts.form === "dependency" || facts.form === "constraint") {
+    return typeof facts.range === "string" ? undefined : "has no range";
+  }
+  if (facts.form !== "update-bot-rule") return "has an unknown form";
+  if (facts.range !== null && typeof facts.range !== "string") return "has a malformed range";
+  if (facts.bot !== "renovate" && facts.bot !== "dependabot") return "names no update bot";
+  if (facts.ignoredVersions !== null && !isStringList(facts.ignoredVersions)) {
+    return "has malformed ignored versions";
+  }
+  if (facts.updateTypes !== null && !isStringList(facts.updateTypes)) {
+    return "has malformed update types";
   }
   return undefined;
+}
+
+function isStringList(value: unknown): boolean {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
 function checkOverrideFacts(facts: unknown): string | undefined {

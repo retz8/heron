@@ -9,8 +9,11 @@ export type {
   Item,
   JsonValue,
   Kind,
+  ManifestCapFacts,
   OverrideFacts,
   Place,
+  UpdateBot,
+  UpdateBotCapFacts,
   VersionCapFacts,
   WrittenLink,
 } from "./scan/item.js";
@@ -31,3 +34,8 @@ export type {
   SecondStageFound,
 } from "./scan/scan.js";
 export { scan } from "./scan/scan.js";
+export {
+  dependabotCapFinder,
+  renovateCapFinder,
+  updateBotFinders,
+} from "./scan/update-bots/index.js";
