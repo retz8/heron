@@ -26,6 +26,8 @@ The key of every copied-code item is the fixed word `copy`.
 
 Nothing inside a copied unit is a copied-code item, and a signal inside a unit adds nothing to the outer item: a file with a copy comment inside a copied directory, a vendor directory name inside a copied directory, a subtree whose directory is deeper than the unit that holds it.
 
+A unit found only by its vendor directory name is not a unit when a unit that git-subrepo, vendir or pypa `vendoring` names sits inside it. What is inside it is then read as if it were not a unit.
+
 ### 5. The repo's root
 
 The repo's root is never a unit. A manifest entry or a `.gitrepo` that names it gives no item and no warning.
