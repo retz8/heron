@@ -669,3 +669,79 @@ describe("a finder over the whole repo", () => {
     ]);
   });
 });
+
+describe("what the second stage needs of the frame", () => {
+  it("carries a written link with no link, the link absent", async () => {
+    const repo = await makeRepo({ "a.deps": "left ~1.0.0\n" });
+    const linker: SecondStageFinder = {
+      name: "linker",
+      pick: () => ["a.deps"],
+      find: () => ({
+        items: [
+          {
+            kind: "workaround",
+            key: "the flaky timer",
+            place: { start: 1, end: 1 },
+            links: [{ link: null, comment: "workaround for the flaky timer" }],
+            facts: null,
+          },
+        ],
+        links: [
+          {
+            to: "version-cap:a.deps:left",
+            links: [
+              { link: null, comment: "workaround for x" },
+              { link: 3 as never, comment: "" },
+            ],
+          },
+        ],
+      }),
+    };
+    const result = await scan({
+      directory: repo.root,
+      finders: [depsFinder],
+      secondStage: [linker],
+    });
+    const rendered = JSON.parse(renderJson(result));
+    expect(rendered.items.map((item: Item) => item.links)).toEqual([
+      [{ link: null, comment: "workaround for x" }],
+      [{ link: null, comment: "workaround for the flaky timer" }],
+    ]);
+    expect(result.warnings.map((w) => w.message)).toEqual([
+      "a malformed written link was added to version-cap:a.deps:left",
+    ]);
+  });
+
+  it("lets a second-stage finder warn about no one file while it picks", async () => {
+    const repo = await makeRepo({ "a.deps": "left ~1.0.0\n" });
+    const careful: SecondStageFinder = {
+      name: "careful",
+      pick: (context) => {
+        context.warn(null, "something about the repo");
+        return [];
+      },
+      find: () => ({}),
+    };
+    const result = await scan({ directory: repo.root, secondStage: [careful] });
+    expect(result.warnings).toEqual([
+      { file: null, finder: "careful", message: "something about the repo" },
+    ]);
+  });
+
+  it("gives a finder the URL of the origin remote, and undefined when there is none", async () => {
+    const seen: (string | undefined)[] = [];
+    const finder: RepoFinder = {
+      name: "origin",
+      findInRepo: async (context) => {
+        seen.push(await context.originUrl());
+        return [];
+      },
+    };
+    const repo = await makeRepo({ "a.txt": "a" });
+    repo.git("remote", "add", "upstream", "https://github.com/up/stream.git");
+    await scan({ directory: repo.root, finders: [finder] });
+    repo.git("remote", "add", "origin", "git@github.com:own/repo.git");
+    await scan({ directory: repo.root, finders: [finder] });
+    expect(seen).toEqual([undefined, "git@github.com:own/repo.git"]);
+  });
+});

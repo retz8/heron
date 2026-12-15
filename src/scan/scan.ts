@@ -6,7 +6,14 @@ import {
   OpenCheckout,
 } from "./checkout.js";
 import { IdentityRegistry } from "./identity.js";
-import { checkFoundItem, type FoundItem, type Item, type Place, type WrittenLink } from "./item.js";
+import {
+  checkFoundItem,
+  type FoundItem,
+  type Item,
+  isWrittenLink,
+  type Place,
+  type WrittenLink,
+} from "./item.js";
 
 /** What a finder sees of the checkout. */
 export interface Repo {
@@ -31,6 +38,8 @@ export interface Repo {
   log(query?: HistoryQuery): Promise<Commit[]>;
   /** Whether the checkout's history is cut: a shallow clone. */
   isShallow(): Promise<boolean>;
+  /** The URL of the checkout's `origin` remote; undefined when it has none. */
+  originUrl(): Promise<string | undefined>;
 }
 
 /** What a finder sees while it finds the items of one file. */
@@ -88,7 +97,10 @@ export interface SecondStageFound {
 /** A finder of the second stage, which runs with every item the first stage found. */
 export interface SecondStageFinder {
   readonly name: string;
-  pick(repo: Repo, items: readonly Item[]): readonly string[] | Promise<readonly string[]>;
+  pick(
+    context: RepoContext,
+    items: readonly Item[],
+  ): readonly string[] | Promise<readonly string[]>;
   find(context: FileContext, items: readonly Item[]): SecondStageFound | Promise<SecondStageFound>;
 }
 
@@ -138,10 +150,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   const firstFound: Pending[] = [];
   for (const [index, finder] of (options.finders ?? []).entries()) {
     if ("findInRepo" in finder) {
-      const context: RepoContext = {
-        ...repoView(checkout, warnings, finder.name),
-        warn: (file, message) => warnings.add(file, finder.name, message),
-      };
+      const context = repoContext(checkout, warnings, finder.name);
       const found = await attempt(
         finder.name,
         null,
@@ -202,7 +211,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
       continue;
     }
     for (const link of listOf(added.links, finder, file, warnings, "written links")) {
-      if (typeof link?.link !== "string" || typeof link.comment !== "string") {
+      if (!isWrittenLink(link)) {
         warnings.add(file, finder, `a malformed written link was added to ${added.to}`);
         continue;
       }
@@ -326,10 +335,10 @@ async function pickFiles(
   finder: string,
   checkout: OpenCheckout,
   warnings: Warnings,
-  pick: (repo: Repo) => readonly string[] | Promise<readonly string[]>,
+  pick: (context: RepoContext) => readonly string[] | Promise<readonly string[]>,
 ): Promise<string[]> {
   const picked = await attempt(finder, null, warnings, () =>
-    pick(repoView(checkout, warnings, finder)),
+    pick(repoContext(checkout, warnings, finder)),
   );
   const files = new Set<string>();
   for (const file of listOf(picked, finder, null, warnings, "picked files")) {
@@ -383,6 +392,14 @@ function repoView(checkout: OpenCheckout, warnings: Warnings, finder: string): R
     },
     log: (query) => checkout.log(query),
     isShallow: () => checkout.isShallow(),
+    originUrl: () => checkout.originUrl(),
+  };
+}
+
+function repoContext(checkout: OpenCheckout, warnings: Warnings, finder: string): RepoContext {
+  return {
+    ...repoView(checkout, warnings, finder),
+    warn: (file, message) => warnings.add(file, finder, message),
   };
 }
 

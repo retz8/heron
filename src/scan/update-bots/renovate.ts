@@ -1,4 +1,10 @@
-import { type Ecosystem, entryKey, type FoundItem, type UpdateBotCapFacts } from "../item.js";
+import {
+  type Ecosystem,
+  entryKey,
+  type FoundItem,
+  type Place,
+  type UpdateBotCapFacts,
+} from "../item.js";
 import type { Finder } from "../scan.js";
 import {
   EVERY_PACKAGE,
@@ -56,21 +62,75 @@ export const renovateCapFinder: Finder = {
       context.warn(parsed.error);
       return [];
     }
-    let config: ConfigNode | undefined = parsed.tree;
-    const at: string[] = [];
-    if (context.file === PACKAGE_JSON) {
-      config = memberOf(parsed.tree, "renovate");
-      at.push("renovate");
-    }
-    if (config?.type !== "object") return [];
-    const items = holdBacks(config, at, undefined);
-    for (const member of config.entries) {
-      if (!RENOVATE_MANAGERS.has(member.key) || member.value.type !== "object") continue;
-      items.push(...holdBacks(member.value, [...at, member.key], member.key));
-    }
-    return items;
+    return levelsOf(parsed.tree, context.file).flatMap(({ config, at, manager }) =>
+      holdBacks(config, at, manager),
+    );
   },
 };
+
+/** A level of a Renovate config that holds rules: its top, or a manager block. */
+interface Level {
+  readonly config: ObjectNode;
+  /** The keys down to it. */
+  readonly at: readonly string[];
+  readonly manager: string | undefined;
+}
+
+function levelsOf(tree: ObjectNode, file: string): Level[] {
+  let config: ConfigNode | undefined = tree;
+  const at: string[] = [];
+  if (file === PACKAGE_JSON) {
+    config = memberOf(tree, "renovate");
+    at.push("renovate");
+  }
+  if (config?.type !== "object") return [];
+  const levels: Level[] = [{ config, at, manager: undefined }];
+  for (const member of config.entries) {
+    if (!RENOVATE_MANAGERS.has(member.key) || member.value.type !== "object") continue;
+    levels.push({ config: member.value, at: [...at, member.key], manager: member.key });
+  }
+  return levels;
+}
+
+/** The `description` of a package rule, with what tells the rule's items. */
+export interface RuleDescription {
+  /** The rule's place, which is the place of every item it gives. */
+  readonly rule: Place;
+  /** The keys of the items it gives. */
+  readonly keys: ReadonlySet<string>;
+  /** The description's strings, each with its place. */
+  readonly texts: readonly { readonly value: string; readonly place: Place }[];
+}
+
+/** The descriptions of the package rules of a Renovate config; none when it cannot be parsed. */
+export function ruleDescriptions(text: string, file: string): RuleDescription[] {
+  const parsed = parseJsonConfig(text, dialectOf(file));
+  if ("error" in parsed) return [];
+  const found: RuleDescription[] = [];
+  for (const { config, at } of levelsOf(parsed.tree, file)) {
+    const rules = memberOf(config, "packageRules");
+    if (rules?.type !== "array") continue;
+    for (const rule of rules.elements) {
+      const texts = stringsOf(memberOf(rule, "description"));
+      if (texts.length === 0) continue;
+      const keys = new Set(ruleNames(rule).map((name) => ruleKey(at, name)));
+      found.push({ rule: rule.place, keys, texts });
+    }
+  }
+  return found;
+}
+
+/** The entries of a package rule that name packages. */
+function ruleNames(rule: ConfigNode): StringNode[] {
+  return [
+    ...positiveNames(stringsOf(memberOf(rule, "matchPackageNames"))),
+    ...positiveNames(stringsOf(memberOf(rule, "matchDepNames"))),
+  ];
+}
+
+function ruleKey(at: readonly string[], name: StringNode): string {
+  return entryKey([...at, "packageRules"], name.value);
+}
 
 function dialectOf(file: string): JsonDialect {
   if (file === PACKAGE_JSON) return "json";
@@ -90,7 +150,8 @@ function holdBacks(
   const ignoreEcosystem = ecosystemOf(managerScope);
   if (ignoreEcosystem !== undefined) {
     for (const entry of positiveNames(stringsOf(ignored))) {
-      items.push(cap([...at, "ignoreDeps"], entry, entry.place, ignoreEcosystem, null, null));
+      const key = entryKey([...at, "ignoreDeps"], entry.value);
+      items.push(cap(key, entry, entry.place, ignoreEcosystem, null, null));
     }
   }
 
@@ -102,14 +163,9 @@ function holdBacks(
     if (hold === undefined) continue;
     const ecosystem = ecosystemOf([...managerScope, ...ruleScope(rule)]);
     if (ecosystem === undefined) continue;
-    const names = [
-      ...positiveNames(stringsOf(memberOf(rule, "matchPackageNames"))),
-      ...positiveNames(stringsOf(memberOf(rule, "matchDepNames"))),
-    ];
-    for (const name of names) {
-      items.push(
-        cap([...at, "packageRules"], name, rule.place, ecosystem, hold.range, hold.updateTypes),
-      );
+    for (const name of ruleNames(rule)) {
+      const key = ruleKey(at, name);
+      items.push(cap(key, name, rule.place, ecosystem, hold.range, hold.updateTypes));
     }
   }
   return items;
@@ -176,9 +232,9 @@ function positiveNames(entries: readonly StringNode[]): StringNode[] {
 }
 
 function cap(
-  section: readonly string[],
+  key: string,
   name: StringNode,
-  place: { start: number; end: number },
+  place: Place,
   ecosystem: Ecosystem | null,
   range: string | null,
   updateTypes: readonly string[] | null,
@@ -192,5 +248,5 @@ function cap(
     ignoredVersions: null,
     updateTypes,
   };
-  return { kind: "version-cap", key: entryKey(section, name.value), place, facts };
+  return { kind: "version-cap", key, place, facts };
 }

@@ -50,3 +50,5 @@ export {
   renovateCapFinder,
   updateBotFinders,
 } from "./scan/update-bots/index.js";
+export type { WorkaroundFacts, WorkaroundSpot } from "./scan/workarounds/index.js";
+export { workaroundFinder } from "./scan/workarounds/index.js";

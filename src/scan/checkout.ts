@@ -99,6 +99,17 @@ export class OpenCheckout {
     return this.#shallow;
   }
 
+  /** The URL of the `origin` remote; undefined when the checkout has none. */
+  async originUrl(): Promise<string | undefined> {
+    try {
+      const output = await runGit(this.root, ["remote", "get-url", "origin"]);
+      return output.toString("utf8").split("\n")[0]?.trim() || undefined;
+    } catch (error) {
+      if (error instanceof GitFailed) return undefined;
+      throw error;
+    }
+  }
+
   /** Reads a tracked file from the working tree, once per scan. */
   load(path: string): Promise<Loaded> {
     let loaded = this.#cache.get(path);

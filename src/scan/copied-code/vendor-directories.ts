@@ -1,5 +1,5 @@
 import { baseName, dirName, isInside } from "../paths.js";
-import type { RepoContext } from "../scan.js";
+import type { Repo } from "../scan.js";
 import { parseJsonConfig } from "../update-bots/tree.js";
 
 /** Vendor directory names at any depth, lowercase. */
@@ -52,7 +52,7 @@ export function isVendorDirectory(dir: string): boolean {
  * nothing inside one is a copied-code item.
  */
 export async function packageManagerDirectories(
-  context: RepoContext,
+  context: Repo,
   directories: readonly string[],
 ): Promise<string[]> {
   const written: string[] = [];
@@ -72,7 +72,7 @@ export async function packageManagerDirectories(
   return written;
 }
 
-async function isPackageManagers(context: RepoContext, dir: string): Promise<boolean> {
+async function isPackageManagers(context: Repo, dir: string): Promise<boolean> {
   const parent = dirName(dir);
   const beside = (name: string) => (parent === "" ? name : `${parent}/${name}`);
   if (MARKERS_INSIDE.some((name) => context.isTracked(`${dir}/${name}`))) return true;
@@ -85,7 +85,7 @@ async function isPackageManagers(context: RepoContext, dir: string): Promise<boo
 }
 
 /** Whether a tracked `deno.json` says `"vendor": true`. */
-async function denoVendors(context: RepoContext, file: string): Promise<boolean> {
+async function denoVendors(context: Repo, file: string): Promise<boolean> {
   if (!context.isTracked(file)) return false;
   const text = await context.readIfText(file);
   if (text === undefined) return false;
@@ -110,7 +110,7 @@ export interface Child {
  * The units of a directory by the vendor-directory rule: every tracked direct child, except
  * `__init__.py`, a README, licence or notice file, a dotfile and a `*.dist-info` directory.
  */
-export function childUnits(context: RepoContext, dir: string): Child[] {
+export function childUnits(context: Repo, dir: string): Child[] {
   const children = new Map<string, Child>();
   const prefix = `${dir}/`;
   for (const file of context.files) {

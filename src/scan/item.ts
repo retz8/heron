@@ -13,8 +13,11 @@ export interface Place {
 
 /** A link found at an item's own place, with the comment text it sits in. */
 export interface WrittenLink {
-  /** The link as written: a URL or `owner/repo#123`. */
-  readonly link: string;
+  /**
+   * The link as written: a URL or `owner/repo#123`; absent (null) for a `workaround for` comment
+   * that has none.
+   */
+  readonly link: string | null;
   /** The comment text the link sits in. */
   readonly comment: string;
 }
@@ -158,9 +161,7 @@ export function checkFoundItem(value: unknown): string | undefined {
   if (links !== undefined) {
     if (!Array.isArray(links)) return `${what} has links that are not a list`;
     for (const link of links) {
-      if (!isRecord(link) || typeof link.link !== "string" || typeof link.comment !== "string") {
-        return `${what} has a malformed written link`;
-      }
+      if (!isWrittenLink(link)) return `${what} has a malformed written link`;
     }
   }
   let problem: string | undefined;
@@ -168,6 +169,15 @@ export function checkFoundItem(value: unknown): string | undefined {
   else if (kind === "override") problem = checkOverrideFacts(facts);
   else if (facts === undefined) problem = "has no facts";
   return problem === undefined ? undefined : `${what} ${problem}`;
+}
+
+/** Whether a value has the form of a written link. */
+export function isWrittenLink(value: unknown): value is WrittenLink {
+  return (
+    isRecord(value) &&
+    (value.link === null || typeof value.link === "string") &&
+    typeof value.comment === "string"
+  );
 }
 
 function checkCapFacts(facts: unknown): string | undefined {
