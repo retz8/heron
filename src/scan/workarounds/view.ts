@@ -89,10 +89,10 @@ function isFoundByCopyCommentAlone(item: Item): boolean {
  */
 const CHANGELOG = /^(?:changelog|changes|history|news|releases)(?:\.[^.]*)?$/i;
 
-/** Whether a file is a changelog: a doc, or a file with no extension, with a changelog's name. */
+/** Whether a file is a changelog: a doc, a `.txt` or a file with no extension, named as one. */
 function isChangelog(file: string): boolean {
   const name = baseName(file);
-  return CHANGELOG.test(name) && (isDoc(name) || !name.includes("."));
+  return CHANGELOG.test(name) && (isDoc(name) || /\.txt$/i.test(name) || !name.includes("."));
 }
 
 /** A remote's URL on GitHub, over HTTPS or SSH, the latter also in its `git@host:path` form. */

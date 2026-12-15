@@ -341,6 +341,7 @@ describe("where a link is looked for", () => {
       HISTORY: `workaround for ${ISSUE}`,
       "News.md": ISSUE,
       "RELEASES.md": ISSUE,
+      "CHANGES.txt": "- Workaround for the timer\n",
       "docs/changelog-policy.md": ISSUE,
     });
     expect(found(result)).toEqual(["docs/changelog-policy.md:up/stream#7"]);
