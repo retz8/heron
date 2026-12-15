@@ -28,7 +28,7 @@ Every item, whatever its kind, carries:
 - its file, the tracked file it is in, as a path from the repo's root; for copied code, the copied unit itself, a tracked file or a directory that holds tracked files
 - its key, what tells it apart within that file
 - its place, the line span of the entry in that file
-- its written links, the links found at the item's own place, with the comment text they sit in
+- its written links, the links found at the item's own place, with the comment text they sit in; the link is absent for a `workaround for` comment that has none
 
 Place is required on every item except a copied-code item whose file is a directory, which has none. The package and its ecosystem are not among these; they sit in the kind's own facts.
 

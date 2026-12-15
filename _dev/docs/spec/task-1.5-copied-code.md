@@ -34,7 +34,7 @@ The repo's root is never a unit. A manifest entry or a `.gitrepo` that names it 
 
 ### 6. Items of other kinds inside a copied unit
 
-Every other finder keeps finding inside a copied unit.
+Every other finder keeps finding inside a copied unit, except that workarounds are looked for only in a file found by its copy comment alone.
 
 ### 7. Subtree commits
 

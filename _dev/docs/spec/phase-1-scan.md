@@ -50,12 +50,12 @@ Copied code is found in a vendoring tool's manifest, in git subtree trailers rea
 
 ### 11. Workarounds
 
-A workaround is any link to an issue or pull request in another GitHub repository, as a URL or `owner/repo#123`, in a comment or a doc in the repo. Wait words are not required. A comment that begins with `workaround for` is a workaround too, with a link or without one. False candidates are dropped by reading.
+A workaround is any link to an issue or pull request in another GitHub repository, as a URL or `owner/repo#123`, in a comment or a doc in the repo, changelogs left out. Wait words are not required. A comment that begins with `workaround for` is a workaround too, with a link or without one. Workarounds are not looked for inside a copied unit, except in a file found only by its copy comment. False candidates are dropped by reading.
 
 ### 12. A link at an item's own place belongs to that item
 
-A link, and the comment text it sits in, found at an item's own place belongs to that item as a written fact: on the same line, in the comment block directly above the entry, in a patch file's header, or in a Renovate rule's `description`. It is not a separate workaround item. For copied code, the copy comment's link is the origin. How a written link enters the record is Phase 4's.
+A link, and the comment text it sits in, found at an item's own place belongs to that item as a written fact: on the same line, in the comment block directly above the entry, in a patch file's header, or in a Renovate rule's `description`. It is not a separate workaround item. Neither is a `workaround for` comment at an item's own place, with a link or without one. For copied code, the copy comment's link is the origin. How a written link enters the record is Phase 4's.
 
 ### 13. An item's identity
 
-Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector or the link; for copied code, whose file is the copied unit itself, a fixed word; for a `workaround for` comment with no link, the text after `workaround for`.
+Each item in the machine-readable output carries an identity built from its kind, its file and its key within that file: the package name, the override selector or, for a workaround, the linked issue or pull request as `owner/repo#123`; for copied code, whose file is the copied unit itself, a fixed word; for a `workaround for` comment with no link to an issue or pull request in another GitHub repository, the text after `workaround for`.
