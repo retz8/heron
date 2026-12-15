@@ -7,6 +7,7 @@ import type { Item } from "../item.js";
 import { baseName, isInside } from "../paths.js";
 import { pypiView } from "../pypi/view.js";
 import type { Repo } from "../scan.js";
+import { isDoc } from "../text/docs.js";
 
 /** What the workaround finder knows of one scan before it reads a file. */
 export interface WorkaroundView {
@@ -84,12 +85,14 @@ function isFoundByCopyCommentAlone(item: Item): boolean {
 
 /**
  * The names of a changelog: those Keep a Changelog gives (CHANGELOG, HISTORY, NEWS, RELEASES)
- * and those npm gives (CHANGES, CHANGELOG, HISTORY), in any case and with any extension.
+ * and those npm gives (CHANGES, CHANGELOG, HISTORY), in any case.
  */
 const CHANGELOG = /^(?:changelog|changes|history|news|releases)(?:\.[^.]*)?$/i;
 
+/** Whether a file is a changelog: a doc, or a file with no extension, with a changelog's name. */
 function isChangelog(file: string): boolean {
-  return CHANGELOG.test(baseName(file));
+  const name = baseName(file);
+  return CHANGELOG.test(name) && (isDoc(name) || !name.includes("."));
 }
 
 /** A remote's URL on GitHub, over HTTPS or SSH, the latter also in its `git@host:path` form. */

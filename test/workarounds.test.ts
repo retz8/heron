@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renderJson } from "../src/index.js";
+import { renderJson, scan, workaroundFinder } from "../src/index.js";
+import { makeRepo } from "./helpers/repo.js";
 import { factsOf, found, json, lines, scanAll, texts, workarounds } from "./helpers/workarounds.js";
 
 const ISSUE = "https://github.com/up/stream/issues/7";
@@ -48,8 +49,12 @@ describe("the workaround item", () => {
   });
 
   it("gives the same bytes on every scan", async () => {
-    const files = { "a.ts": "// up/stream#7\n", "README.md": `See ${ISSUE}\n` };
-    expect(renderJson(await scanAll(files))).toBe(renderJson(await scanAll(files)));
+    const repo = await makeRepo({ "a.ts": "// up/stream#7\n", "README.md": `See ${ISSUE}\n` });
+    const once = async () =>
+      renderJson(await scan({ directory: repo.root, secondStage: [workaroundFinder] }));
+    const first = await once();
+    expect(JSON.parse(first).items).toHaveLength(2);
+    expect(await once()).toBe(first);
   });
 });
 
@@ -339,6 +344,14 @@ describe("where a link is looked for", () => {
       "docs/changelog-policy.md": ISSUE,
     });
     expect(found(result)).toEqual(["docs/changelog-policy.md:up/stream#7"]);
+  });
+
+  it("looks in a source file that has a changelog's name", async () => {
+    const result = await scanAll({
+      "src/history.ts": "// up/stream#7\n",
+      "src/news.py": "# up/stream#8\n",
+    });
+    expect(found(result)).toEqual(["src/history.ts:up/stream#7", "src/news.py:up/stream#8"]);
   });
 
   it("reads top-level // keys of a package.json as comments", async () => {

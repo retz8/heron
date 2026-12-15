@@ -29,7 +29,7 @@ A doc is a file with the extension `.md`, `.markdown`, `.mdx`, `.rst` or `.adoc`
 
 ### 5. Changelogs
 
-A changelog is not looked in. It is told by its file name, with case ignored and any extension: `CHANGELOG`, `CHANGES`, `HISTORY`, `NEWS` and `RELEASES`. The names are checked against a published convention when this sub-task is built.
+A changelog is not looked in. It is a doc, or a file with no extension, told by its file name, with case ignored: `CHANGELOG`, `CHANGES`, `HISTORY`, `NEWS` and `RELEASES`. The names are checked against a published convention when this sub-task is built.
 
 ### 6. The links that make a workaround
 
