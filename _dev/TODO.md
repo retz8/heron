@@ -14,7 +14,7 @@ Spec: `_dev/docs/spec/phase-1-scan.md`
 - [x] **1.3** PyPI: the manifests, overrides, caps and constraints, with pins by policy.
 - [x] **1.4** Hold-backs in Renovate and Dependabot config.
 - [x] **1.5** Copied code.
-- [WIP] **1.6** Workarounds, and a link at an item's own place attached to that item.
+- [x] **1.6** Workarounds, and a link at an item's own place attached to that item.
 
 1.1 comes first. After it, 1.2, 1.3, 1.4 and 1.5 can run in parallel; 1.6 follows 1.2–1.5.
 
