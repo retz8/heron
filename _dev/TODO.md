@@ -1,22 +1,10 @@
 # Dev TODO
 
-## Done — Phases 0–0
+## Done — Phases 0–1
 Each phase's full section, its sub-tasks and what landed, as it closed: `_dev/TODO-done.md`.
 
 - **Phase 0 — Spec** · done 2026-11-30 · spec `SPEC.md`
-
-## Phase 1 — Scan [WIP]
-The scan: the five kinds of item, npm and PyPI, read-only on any repo.
-Spec: `_dev/docs/spec/phase-1-scan.md`
-
-- [x] **1.1** The scan's frame: the tracked files of a checkout read, the item and its identity, and the machine-readable output.
-- [x] **1.2** npm: patches, overrides and caps, with pins by policy.
-- [x] **1.3** PyPI: the manifests, overrides, caps and constraints, with pins by policy.
-- [x] **1.4** Hold-backs in Renovate and Dependabot config.
-- [x] **1.5** Copied code.
-- [x] **1.6** Workarounds, and a link at an item's own place attached to that item.
-
-1.1 comes first. After it, 1.2, 1.3, 1.4 and 1.5 can run in parallel; 1.6 follows 1.2–1.5.
+- **Phase 1 — Scan** · done 2026-12-15 · spec `_dev/docs/spec/phase-1-scan.md`
 
 ## Phase 2 — The first pull request
 The contract with the agent and one connection to an agent runner; the agent reading the codebase once for items with no trace and proposing a trace at each one's place; installing: the thin workflow file and the actions for a project connecting another agent.
