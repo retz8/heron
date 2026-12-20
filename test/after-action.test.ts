@@ -503,12 +503,6 @@ describe("a copy's trace", () => {
           origin: { owner: "left", repo: "pad", path: "index.js" },
           why: "the tool is left-pad's",
         },
-        {
-          type: "origin",
-          id: "copied-code:vendor/dir:copy",
-          origin: { owner: "left", repo: "pad", path: "lib" },
-          why: "the directory is left-pad's lib",
-        },
       ],
       fixtures: { repos: { "left/pad": { history: { "index.js": padHistory(copy) } } } },
     });
@@ -517,15 +511,188 @@ describe("a copy's trace", () => {
       `// copied from https://github.com/left/pad/blob/${"c2".padEnd(40, "0")}/index.js`,
     ]);
     expect(output.traces.map((trace) => [trace.file, trace.line])).toEqual([["vendor/tool.js", 2]]);
-    expect(output.leftOut.map(({ number, why }) => [number, why])).toEqual([
-      [
-        2,
-        "a copied directory's origin is written in a file at the directory's top, which the scan does not read yet",
-      ],
-    ]);
     const rescanned = await scanRepo(repo.root);
     const item = rescanned.items.find((i) => i.id === "copied-code:vendor/tool.js:copy");
     expect((item?.facts as { origins?: unknown[] } | undefined)?.origins).toHaveLength(1);
+  });
+});
+
+const origins = (result: Awaited<ReturnType<typeof scanRepo>>, id: string) =>
+  ((result.items.find((i) => i.id === id)?.facts ?? {}) as { origins?: unknown[] }).origins;
+
+const dirEntry = (file: string, path = "lib") => ({
+  type: "copied-code",
+  file,
+  place: null,
+  origin: { owner: "left", repo: "pad", path },
+  why: "the directory is left-pad's lib",
+});
+
+/** `left/pad`'s history of `lib`, newest first: the copy is the version at `d2`. */
+const libHistory = (tree: string) => [
+  { commit: "d3".padEnd(40, "0"), tree: "e".repeat(40) },
+  { commit: "d2".padEnd(40, "0"), tree },
+];
+
+describe("a copied directory's trace", () => {
+  it("creates the directory's README.md, its link pinned where the tree matched", async () => {
+    const repo = await repoWith({ "vendor/dir/index.js": "1;\n" });
+    const tree = repo.git("rev-parse", "HEAD:vendor/dir").trim();
+    const { output, read, github } = await runAfter({
+      repo,
+      entries: [
+        {
+          type: "origin",
+          id: "copied-code:vendor/dir:copy",
+          origin: { owner: "left", repo: "pad", path: "lib" },
+          why: "the directory is left-pad's lib",
+        },
+      ],
+      fixtures: { repos: { "left/pad": { history: { lib: libHistory(tree) } } } },
+    });
+    const trace = `copied from https://github.com/left/pad/tree/${"d2".padEnd(40, "0")}/lib`;
+    expect(output.leftOut).toEqual([]);
+    expect(await read("vendor/dir/README.md")).toBe(`${trace}\n`);
+    expect(output.traces).toEqual([
+      {
+        file: "vendor/dir/README.md",
+        line: 1,
+        text: trace,
+        why: "the directory is left-pad's lib",
+        copy: {},
+      },
+    ]);
+    const rescanned = await scanRepo(repo.root);
+    expect(origins(rescanned, "copied-code:vendor/dir:copy")).toEqual([
+      {
+        signal: "readme",
+        link: `https://github.com/left/pad/tree/${"d2".padEnd(40, "0")}/lib`,
+        written: { file: "vendor/dir/README.md", lines: { start: 1, end: 1 } },
+      },
+    ]);
+    expect(github.made.blobs.map((blob) => blob.content)).toEqual([`${trace}\n`]);
+    expect(github.made.trees).toEqual([
+      expect.objectContaining({
+        tree: [expect.objectContaining({ path: "vendor/dir/README.md", mode: "100644" })],
+      }),
+    ]);
+  });
+
+  it("appends to an existing README as its own paragraph, keeping its line ending and BOM", async () => {
+    const repo = await repoWith({
+      "lib/fmt/README.md": "\uFEFF# fmt\r\n\r\nA formatter.",
+      "lib/fmt/a.js": "a\n",
+    });
+    const { output, read } = await runAfter({
+      repo,
+      entries: [dirEntry("lib/fmt")],
+      fixtures: { repos: { "left/pad": { history: { lib: libHistory("f".repeat(40)) } } } },
+    });
+    const trace = "copied from https://github.com/left/pad/tree/HEAD/lib";
+    expect(await read("lib/fmt/README.md")).toBe(
+      `\uFEFF# fmt\r\n\r\nA formatter.\r\n\r\n${trace}\r\n`,
+    );
+    expect(output.traces.map((t) => [t.file, t.line, t.copy?.notPinned])).toEqual([
+      [
+        "lib/fmt/README.md",
+        5,
+        "no version of lib in the history of left/pad's default branch is the same as the copy",
+      ],
+    ]);
+    expect(origins(await scanRepo(repo.root), "copied-code:lib/fmt:copy")).toHaveLength(1);
+  });
+
+  it("adds no blank line where the README already ends with one", async () => {
+    const repo = await repoWith({ "lib/fmt/README": "fmt\n\n", "lib/fmt/a.js": "a\n" });
+    const { read } = await runAfter({
+      repo,
+      entries: [dirEntry("lib/fmt")],
+      fixtures: { repos: { "left/pad": { history: { lib: libHistory("f".repeat(40)) } } } },
+    });
+    expect(await read("lib/fmt/README")).toBe(
+      "fmt\n\ncopied from https://github.com/left/pad/tree/HEAD/lib\n",
+    );
+  });
+
+  it("writes in README.md among several READMEs, and in the only one when it is not", async () => {
+    const repo = await repoWith({
+      "a/README.zh.md": "zh\n",
+      "a/readme.MD": "main\n",
+      "a/README": "plain\n",
+      "a/x.js": "x\n",
+      "b/README.zh.md": "zh\n",
+      "b/x.js": "x\n",
+    });
+    const history = { lib: libHistory("f".repeat(40)) };
+    const { output } = await runAfter({
+      repo,
+      entries: [dirEntry("a"), dirEntry("b")],
+      fixtures: { repos: { "left/pad": { history } } },
+    });
+    expect(output.traces.map((t) => t.file)).toEqual(["a/readme.MD", "b/README.zh.md"]);
+  });
+
+  it("links a whole repository's root, pinned where its root tree matched", async () => {
+    const repo = await repoWith({ "vendor/pad/index.js": "1;\n" });
+    const tree = repo.git("rev-parse", "HEAD:vendor/pad").trim();
+    const { output, read, github } = await runAfter({
+      repo,
+      entries: [
+        {
+          type: "origin",
+          id: "copied-code:vendor/pad:copy",
+          origin: { owner: "left", repo: "pad", path: "" },
+          why: "the directory is the whole of left-pad",
+        },
+      ],
+      fixtures: { repos: { "left/pad": { history: { "": libHistory(tree) } } } },
+    });
+    const trace = `copied from https://github.com/left/pad/tree/${"d2".padEnd(40, "0")}`;
+    expect(output.leftOut).toEqual([]);
+    expect(await read("vendor/pad/README.md")).toBe(`${trace}\n`);
+    const commits = github.calls.find((call) => call.path === "/repos/left/pad/commits");
+    expect(commits?.query.path).toBeUndefined();
+  });
+
+  it("leaves out a whole repository named as a copied file's origin", async () => {
+    const repo = await repoWith({ "lib/pad.js": PAD });
+    const { output } = await runAfter({
+      repo,
+      entries: [{ ...padEntry(), origin: { owner: "left", repo: "pad", path: "" } }],
+      fixtures: { repos: { "left/pad": { history: { "": libHistory("f".repeat(40)) } } } },
+    });
+    expect(output.leftOut.map(({ why }) => why)).toEqual([
+      "its origin's empty path names its repository's root, a directory, and the copy is a file",
+    ]);
+  });
+
+  it("leaves out a README named as a copied file", async () => {
+    const repo = await repoWith({ "lib/fmt/README.md": "fmt\n" });
+    const { output } = await runAfter({
+      repo,
+      entries: [{ ...padEntry(), file: "lib/fmt/README.md" }],
+      fixtures: { repos: { "left/pad": { history: { "index.js": padHistory(PAD) } } } },
+    });
+    expect(output.leftOut.map(({ why }) => why)).toEqual([
+      "a README's copy line gives its directory's origin, so a README is not a copied file",
+    ]);
+  });
+
+  it("takes away a README it created when the scan run again finds another item changed", async () => {
+    const repo = await repoWith({
+      "lib/x/a.js": lines("// Copied from https://example.com/a", "a"),
+      "lib/x/b.js": "b\n",
+    });
+    const { output } = await runAfter({
+      repo,
+      entries: [dirEntry("lib/x")],
+      fixtures: { repos: { "left/pad": { history: { lib: libHistory("f".repeat(40)) } } } },
+    });
+    expect(output.pullRequest).toBeUndefined();
+    expect(output.leftOut.map(({ why }) => why)).toEqual([
+      "after the traces were written, the scan's item copied-code:lib/x/a.js:copy is gone; the file was put back",
+    ]);
+    expect(repo.git("status", "--porcelain")).toBe("");
   });
 });
 

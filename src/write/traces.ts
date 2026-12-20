@@ -113,3 +113,34 @@ export function insertTraces(
   const content = bom ? new Uint8Array([...BOM, ...written]) : written;
   return { content, lines: landed };
 }
+
+/**
+ * A README with a trace at its end, as its own paragraph: after a blank line unless the file
+ * already ends with one, with the file's own line ending, a leading byte order mark kept, and
+ * ending with a line ending. With no README, the file holds the trace alone. Gives the line the
+ * trace lands on.
+ */
+export function appendTrace(
+  bytes: Uint8Array | undefined,
+  trace: string,
+): { content: Uint8Array; line: number } {
+  if (bytes === undefined) {
+    return { content: new TextEncoder().encode(`${trace}\n`), line: 1 };
+  }
+  const bom = BOM.every((byte, index) => bytes[index] === byte);
+  const text = new TextDecoder("utf-8").decode(bom ? bytes.subarray(3) : bytes);
+  const newline = text.indexOf("\n");
+  const ending = newline > 0 && text[newline - 1] === "\r" ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
+  // A text that ends with a line ending splits into a last empty part.
+  if (lines.at(-1) === "") lines.pop();
+  let head = text;
+  if (text !== "" && !/\r?\n$/.test(text)) head += ending;
+  if (lines.length > 0 && lines.at(-1)?.trim() !== "") {
+    head += ending;
+    lines.push("");
+  }
+  const written = new TextEncoder().encode(`${head}${trace}${ending}`);
+  const content = bom ? new Uint8Array([...BOM, ...written]) : written;
+  return { content, line: lines.length + 1 };
+}

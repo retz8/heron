@@ -1,6 +1,7 @@
 import type { AnswerEntry, AnswerOrigin, AnswerPlace } from "../contract/answer.js";
 import { isUnderPaths, type RunPaths } from "../contract/paths.js";
 import { lineCountOf, type OpenCheckout } from "../scan/checkout.js";
+import { isReadme, NEW_README, readmeToWrite } from "../scan/copied-code/readme.js";
 import type { Item } from "../scan/item.js";
 import { baseName, isInside } from "../scan/paths.js";
 import type { ScanResult } from "../scan/scan.js";
@@ -36,7 +37,12 @@ export interface Planned {
   readonly origin: AnswerOrigin | undefined;
   /** Whether a copy is a line span of its file, not the whole of it. */
   readonly partial: boolean;
-  /** The line, at the material's commit, the trace goes directly above. */
+  /**
+   * For a copied directory, its README the trace is written in, as a plain line at the end, and
+   * whether the README is created.
+   */
+  readonly readme: { readonly created: boolean } | undefined;
+  /** The line, at the material's commit, the trace goes directly above; unused for a README. */
   readonly above: number;
   readonly indent: string;
   readonly form: CommentForm;
@@ -50,13 +56,6 @@ export interface Judging {
   /** The requirements and constraints files, whatever their names. */
   readonly requirementsFiles: ReadonlyMap<string, unknown>;
 }
-
-/**
- * Why a copied directory cannot have its origin written yet: its origin goes in a file at the
- * directory's top that the scan reads, which the scan does not read yet.
- */
-export const DIRECTORY_NOT_READ =
-  "a copied directory's origin is written in a file at the directory's top, which the scan does not read yet";
 
 /**
  * Judges one entry on what the checkout and the scan hold, against the entries already kept:
@@ -102,6 +101,7 @@ export async function judge(
         unit: file,
         origin: undefined,
         partial: false,
+        readme: undefined,
         above: place.start,
         indent: indentOf(read.text, place.start),
         form,
@@ -120,7 +120,8 @@ export async function judge(
       if (unit !== undefined) return out(`the scan already covers its place: ${unit}`);
       const repeated = kept.find((k) => k.kind === "copy" && k.unit === file);
       if (repeated !== undefined) return out(`it repeats entry ${repeated.number}`);
-      if (directory) return out(DIRECTORY_NOT_READ);
+      if (directory) return planReadme(run, entry, number, file);
+      if (isReadme(file)) return out(README_NOT_COPIED);
       return planCopy(run, entry, number, file, place);
     }
     case "origin": {
@@ -134,11 +135,14 @@ export async function judge(
         (k) => (k.entry.type === "origin" && k.entry.id === entry.id) || k.unit === item.file,
       );
       if (repeated !== undefined) return out(`it repeats entry ${repeated.number}`);
-      if (item.place === null) return out(DIRECTORY_NOT_READ);
+      if (item.place === null) return planReadme(run, entry, number, item.file);
       return planCopy(run, entry, number, item.file, null);
     }
   }
 }
+
+const README_NOT_COPIED =
+  "a README's copy line gives its directory's origin, so a README is not a copied file";
 
 const NO_SYNTAX =
   "a trace cannot be written: the file's type has no comment syntax Heron writes in";
@@ -206,9 +210,44 @@ async function planCopy(
     unit: file,
     origin: entry.type === "workaround" ? undefined : entry.origin,
     partial: place !== null,
+    readme: undefined,
     above,
     indent: place === null ? "" : indentOf(read.text, above),
     form: commentForm(read.text, syntax, above),
+  };
+}
+
+/**
+ * Plans a copied directory's trace: a plain line at the end of its README, which is created when
+ * the directory has none.
+ */
+async function planReadme(
+  run: Judging,
+  entry: AnswerEntry,
+  number: number,
+  dir: string,
+): Promise<Planned | LeftOut> {
+  const out = (why: string): LeftOut => ({ number, entry, why });
+  const existing = readmeToWrite(run.checkout.files, dir);
+  if (existing !== undefined) {
+    const loaded = await run.checkout.load(existing);
+    if (loaded.state === "not-text") {
+      return out(`a trace cannot be written: ${existing} is not text`);
+    }
+    if (loaded.state !== "text") return out(`${existing} cannot be read`);
+  }
+  return {
+    number,
+    entry,
+    kind: "copy",
+    file: existing ?? `${dir}/${NEW_README}`,
+    unit: dir,
+    origin: entry.type === "workaround" ? undefined : entry.origin,
+    partial: false,
+    readme: { created: existing === undefined },
+    above: 0,
+    indent: "",
+    form: { open: "", close: "" },
   };
 }
 

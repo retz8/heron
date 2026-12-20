@@ -4,6 +4,7 @@ import { baseName, dirName, isInside } from "../paths.js";
 import type { LocatedItem, RepoContext, RepoFinder } from "../scan.js";
 import { copyLines } from "./comments.js";
 import { type CopiedCodeFacts, type CopyOrigin, type CopySignal, SIGNALS } from "./facts.js";
+import { isReadme } from "./readme.js";
 import { readGitrepo } from "./subrepo.js";
 import { subtrees } from "./subtree.js";
 import { vendirContents } from "./vendir.js";
@@ -43,7 +44,8 @@ interface Unit {
 
 /**
  * Copied code: the units a vendor directory's name, a subtree commit, a copy comment,
- * git-subrepo, vendir or pypa `vendoring` points at, each the outermost one, one item.
+ * git-subrepo, vendir, pypa `vendoring` or a README at a directory's top points at, each the
+ * outermost one, one item.
  */
 export const copiedCodeFinder: RepoFinder = {
   name: "copied-code",
@@ -83,29 +85,55 @@ export const copiedCodeFinder: RepoFinder = {
       }
     }
 
+    // A copy line in a README gives its directory's origin, and the README is not a copied
+    // file; at the repo's root it gives nothing.
+    const readmes = context.files.filter(
+      (file) => isReadme(file) && !isWrittenByPackageManager(file, written),
+    );
+    await readCopyLines(context, readmes, (file, text) => {
+      const dir = dirName(file);
+      if (dir === "") return;
+      const origins = copyLines(file, text, "readme");
+      if (origins.length === 0) return;
+      units.add(dir, "directory", "readme");
+      for (const origin of origins) units.add(dir, "directory", "readme", origin);
+    });
+
     // A copy line inside a unit adds nothing, so only the files outside every unit, and the
     // units that are files, are read for one.
     const outer = units.directories();
     const candidates = context.files.filter(
       (file) =>
-        !isWrittenByPackageManager(file, written) && !outer.some((dir) => isInside(file, dir)),
+        !isReadme(file) &&
+        !isWrittenByPackageManager(file, written) &&
+        !outer.some((dir) => isInside(file, dir)),
     );
-    for (let i = 0; i < candidates.length; i += BATCH) {
-      const batch = candidates.slice(i, i + BATCH);
-      const texts = await Promise.all(batch.map((file) => context.readIfText(file)));
-      for (const [index, file] of batch.entries()) {
-        const text = texts[index];
-        if (text === undefined) continue;
-        const origins = copyLines(file, text);
-        if (origins.length === 0) continue;
-        units.add(file, "file", "copy-comment");
-        for (const origin of origins) units.add(file, "file", "copy-comment", origin);
-      }
-    }
+    await readCopyLines(context, candidates, (file, text) => {
+      const origins = copyLines(file, text);
+      if (origins.length === 0) return;
+      units.add(file, "file", "copy-comment");
+      for (const origin of origins) units.add(file, "file", "copy-comment", origin);
+    });
 
     return units.items();
   },
 };
+
+/** Reads each text file of a list, a batch at a time, in order. */
+async function readCopyLines(
+  context: RepoContext,
+  files: readonly string[],
+  read: (file: string, text: string) => void,
+): Promise<void> {
+  for (let i = 0; i < files.length; i += BATCH) {
+    const batch = files.slice(i, i + BATCH);
+    const texts = await Promise.all(batch.map((file) => context.readIfText(file)));
+    for (const [index, file] of batch.entries()) {
+      const text = texts[index];
+      if (text !== undefined) read(file, text);
+    }
+  }
+}
 
 /** The tracked files of one name outside a package manager's directory. */
 function manifests(context: RepoContext, name: string, written: readonly string[]): string[] {

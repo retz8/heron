@@ -694,6 +694,120 @@ describe("pypa vendoring", () => {
   });
 });
 
+describe("a README at a directory's top", () => {
+  it("makes its directory a copied unit, its copy lines the directory's origins", async () => {
+    const result = await copies({
+      "lib/fmt/README.md": lines(
+        "# fmt",
+        "",
+        "Vendored from https://github.com/o/fmt and https://github.com/o/fmt2",
+        "Some prose that was copied from https://github.com/o/not",
+        "- Adapted from:",
+        "  https://github.com/o/next",
+      ),
+      "lib/fmt/a.js": "a\n",
+    });
+    expect(units(result)).toEqual(["lib/fmt"]);
+    expect(item(result, "lib/fmt")?.place).toBeNull();
+    expect(facts(result, "lib/fmt")).toEqual({
+      unit: "directory",
+      foundBy: ["readme"],
+      origins: [
+        {
+          signal: "readme",
+          link: "https://github.com/o/fmt",
+          written: { file: "lib/fmt/README.md", lines: { start: 3, end: 3 } },
+        },
+        {
+          signal: "readme",
+          link: "https://github.com/o/fmt2",
+          written: { file: "lib/fmt/README.md", lines: { start: 3, end: 3 } },
+        },
+        {
+          signal: "readme",
+          link: "https://github.com/o/next",
+          written: { file: "lib/fmt/README.md", lines: { start: 5, end: 6 } },
+        },
+      ],
+    });
+  });
+
+  it("reads any file whose name starts with README, with case ignored", async () => {
+    const result = await copies({
+      "a/readme.txt": lines("Copied from https://github.com/o/a"),
+      "b/README": lines("Ported from https://github.com/o/b"),
+      "c/ReadMe.rst": lines("Taken from https://github.com/o/c"),
+      "d/NOTES.md": lines("Copied from https://github.com/o/d"),
+    });
+    expect(units(result)).toEqual(["a", "b", "c", "d/NOTES.md"]);
+    expect(facts(result, "d/NOTES.md")?.foundBy).toEqual(["copy-comment"]);
+  });
+
+  it("reads every README at the top, each copy line one origin", async () => {
+    const result = await copies({
+      "lib/x/README.md": lines("Copied from https://github.com/o/x"),
+      "lib/x/README.zh.md": lines("Copied from https://github.com/o/x-zh"),
+    });
+    expect(facts(result, "lib/x")?.origins.map((origin) => origin.written)).toEqual([
+      { file: "lib/x/README.md", lines: { start: 1, end: 1 } },
+      { file: "lib/x/README.zh.md", lines: { start: 1, end: 1 } },
+    ]);
+  });
+
+  it("gives nothing for a README with the opening words and no link", async () => {
+    const result = await copies({ "lib/x/README.md": lines("Code here is vendored from others.") });
+    expect(result.items).toEqual([]);
+  });
+
+  it("gives no item and no warning at the repo's root", async () => {
+    const result = await copies({
+      "README.md": lines("Forked from https://github.com/o/whole"),
+      "a.js": "a\n",
+    });
+    expect(result.items).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("joins the other signals that point at the directory", async () => {
+    const result = await copies({
+      "vendor/lib/README.md": lines("Copied from https://github.com/o/lib"),
+      "vendor/lib/a.js": "a\n",
+    });
+    expect(facts(result, "vendor/lib")?.foundBy).toEqual(["vendor-directory-name", "readme"]);
+    expect(facts(result, "vendor/lib")?.origins).toHaveLength(1);
+  });
+
+  it("makes a vendor directory itself the unit, its children no units", async () => {
+    const result = await copies({
+      "third_party/README.md": lines("Vendored from https://github.com/o/all"),
+      "third_party/a/x.c": "x\n",
+      "third_party/b.c": "b\n",
+    });
+    expect(units(result)).toEqual(["third_party"]);
+    expect(facts(result, "third_party")?.foundBy).toEqual(["readme"]);
+  });
+
+  it("adds nothing to the outer unit from deeper inside it", async () => {
+    const result = await copies({
+      "vendor/lib/README.md": lines("Copied from https://github.com/o/lib"),
+      "vendor/lib/inner/README.md": lines("Copied from https://github.com/o/inner"),
+      "vendor/lib/inner/a.js": "a\n",
+    });
+    expect(units(result)).toEqual(["vendor/lib"]);
+    expect(
+      facts(result, "vendor/lib")?.origins.map((o) => o.signal === "readme" && o.link),
+    ).toEqual(["https://github.com/o/lib"]);
+  });
+
+  it("gives nothing inside a package manager's vendor directory", async () => {
+    const result = await copies({
+      "vendor/autoload.php": "<?php\n",
+      "vendor/acme/lib/README.md": lines("Copied from https://github.com/o/lib"),
+    });
+    expect(result.items).toEqual([]);
+  });
+});
+
 describe("the output", () => {
   it("gives the same bytes on every scan of the same checkout", async () => {
     const repo = await makeRepo({

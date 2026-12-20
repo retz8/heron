@@ -10,7 +10,11 @@ const COPY_LINE =
  * begins with the opening words, and has a link on it or, when it has none, on the next line.
  * Each link is one origin, in file order.
  */
-export function copyLines(file: string, text: string): CopyOrigin[] {
+export function copyLines(
+  file: string,
+  text: string,
+  signal: "copy-comment" | "readme" = "copy-comment",
+): CopyOrigin[] {
   const lines = text.split("\n");
   const origins: CopyOrigin[] = [];
   for (const [index, line] of lines.entries()) {
@@ -23,7 +27,7 @@ export function copyLines(file: string, text: string): CopyOrigin[] {
     }
     for (const link of links) {
       origins.push({
-        signal: "copy-comment",
+        signal,
         link,
         written: { file, lines: { start: index + 1, end } },
       });

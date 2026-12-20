@@ -154,6 +154,12 @@ describe("the answer form", () => {
       { type: "copied-code", file: "src/b.ts", place: null, origin, why: "a header names it" },
       { type: "copied-code", file: "src/c.ts", place: { start: 1, end: 9 }, origin, why: "x" },
       { type: "origin", id: "copied-code:vendor/thing:copy", origin, why: "the code is it" },
+      {
+        type: "origin",
+        id: "copied-code:vendor/whole:copy",
+        origin: { ...origin, path: "" },
+        why: "the directory is the whole repository",
+      },
     ];
     expect(validate(answer(entries)), JSON.stringify(validate.errors)).toBe(true);
     expect(validate(answer([]))).toBe(true);

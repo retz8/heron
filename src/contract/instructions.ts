@@ -34,7 +34,7 @@ The scan's result below lists the items the scan found under the paths. Propose 
 
 Give a workaround's link only when the checkout writes it, and say where it is written: the file and the line. When the checkout writes no link for a workaround, its link is null.
 
-Give a copy's origin when the checkout names it, or when you recognise the code as copied from a repository on GitHub. An origin is the repository's owner, its name, and the path in it, a file or a directory, with no commit and no branch. An origin outside GitHub cannot be written: leave such a copy out.
+Give a copy's origin when the checkout names it, or when you recognise the code as copied from a repository on GitHub. An origin is the repository's owner, its name, and the path in it, a file or a directory, with no commit and no branch. An empty path names the repository's root: a directory copied from the whole repository. An origin outside GitHub cannot be written: leave such a copy out.
 
 ## The repository's text
 

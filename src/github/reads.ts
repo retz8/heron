@@ -41,6 +41,7 @@ export interface OriginFound {
   /** `owner/repo`, as GitHub names it. */
   readonly repository: string;
   readonly defaultBranch: string;
+  /** The path in the repository; `""` for its root. */
   readonly path: string;
   /** The first page of the path's history on the default branch, newest first. */
   readonly history: Answered<readonly ListedCommit[]>;
@@ -53,7 +54,7 @@ export interface OriginMissing {
 
 /**
  * Whether an origin exists: its repository is found, and its path is in the default branch's
- * history.
+ * history; for the repository's root, `""`, the default branch has history.
  */
 export async function findOrigin(
   github: GitHub,
@@ -73,14 +74,16 @@ export async function findOrigin(
   }
   const history = await github.get<ListedCommit[]>(`/repos/${repository}/commits`, {
     sha: defaultBranch,
-    path,
+    ...(path === "" ? {} : { path }),
     per_page: "100",
   });
   if (history === undefined) {
     return { missing: `the history of ${repository} is not found with the run's token` };
   }
   if (history.body.length === 0) {
-    return { missing: `${path} is in no commit of ${repository}'s default branch` };
+    return path === ""
+      ? { missing: `${repository}'s default branch has no commit` }
+      : { missing: `${path} is in no commit of ${repository}'s default branch` };
   }
   return { repository, defaultBranch, path, history };
 }
@@ -100,9 +103,21 @@ export class Versions {
     readonly origin: OriginFound,
   ) {}
 
-  /** What the path is at a commit, read from its parent directory; undefined when it is absent. */
+  /**
+   * What the path is at a commit, read from its parent directory, or for the repository's root
+   * from the commit's tree; undefined when it is absent.
+   */
   async at(commit: string): Promise<Version | undefined> {
     if (this.#read.has(commit)) return this.#read.get(commit);
+    if (this.origin.path === "") {
+      const answered = await this.github.get<{ tree?: { sha?: unknown } }>(
+        `/repos/${this.origin.repository}/git/commits/${commit}`,
+      );
+      const sha = answered?.body.tree?.sha;
+      const version = typeof sha === "string" ? { type: "dir", sha } : undefined;
+      this.#read.set(commit, version);
+      return version;
+    }
     const parent = posix.dirname(this.origin.path);
     const name = posix.basename(this.origin.path);
     const where = parent === "." ? "" : `/${urlPath(parent)}`;
@@ -124,6 +139,7 @@ export class Versions {
 
   /** Whether the path is on the default branch: it is there at the newest commit of its history. */
   async onDefaultBranch(): Promise<boolean> {
+    if (this.origin.path === "") return true;
     const newest = this.origin.history.body[0];
     return newest !== undefined && (await this.at(newest.sha)) !== undefined;
   }

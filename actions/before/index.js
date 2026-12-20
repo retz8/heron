@@ -12838,7 +12838,7 @@ function count(text, char) {
 
 // src/scan/copied-code/comments.ts
 var COPY_LINE = /^[\s\p{P}\p{S}]*(?:copied|vendored|adapted|ported|taken|borrowed)\s+from(?![\p{L}\p{N}_])/iu;
-function copyLines(file, text) {
+function copyLines(file, text, signal = "copy-comment") {
   const lines = text.split("\n");
   const origins = [];
   for (const [index, line] of lines.entries()) {
@@ -12851,7 +12851,7 @@ function copyLines(file, text) {
     }
     for (const link of links) {
       origins.push({
-        signal: "copy-comment",
+        signal,
         link,
         written: { file, lines: { start: index + 1, end } }
       });
@@ -12867,8 +12867,14 @@ var SIGNALS = [
   "copy-comment",
   "git-subrepo",
   "vendir",
-  "vendoring"
+  "vendoring",
+  "readme"
 ];
+
+// src/scan/copied-code/readme.ts
+function isReadme(file) {
+  return baseName(file).toLowerCase().startsWith("readme");
+}
 
 // src/scan/copied-code/subrepo.ts
 function readGitrepo(file, text) {
@@ -14975,25 +14981,40 @@ var copiedCodeFinder = {
         units.add(child.path, child.unit, "vendoring", child.origin);
       }
     }
+    const readmes = context.files.filter(
+      (file) => isReadme(file) && !isWrittenByPackageManager(file, written)
+    );
+    await readCopyLines(context, readmes, (file, text) => {
+      const dir = dirName(file);
+      if (dir === "") return;
+      const origins = copyLines(file, text, "readme");
+      if (origins.length === 0) return;
+      units.add(dir, "directory", "readme");
+      for (const origin of origins) units.add(dir, "directory", "readme", origin);
+    });
     const outer = units.directories();
     const candidates = context.files.filter(
-      (file) => !isWrittenByPackageManager(file, written) && !outer.some((dir) => isInside(file, dir))
+      (file) => !isReadme(file) && !isWrittenByPackageManager(file, written) && !outer.some((dir) => isInside(file, dir))
     );
-    for (let i = 0; i < candidates.length; i += BATCH) {
-      const batch = candidates.slice(i, i + BATCH);
-      const texts = await Promise.all(batch.map((file) => context.readIfText(file)));
-      for (const [index, file] of batch.entries()) {
-        const text = texts[index];
-        if (text === void 0) continue;
-        const origins = copyLines(file, text);
-        if (origins.length === 0) continue;
-        units.add(file, "file", "copy-comment");
-        for (const origin of origins) units.add(file, "file", "copy-comment", origin);
-      }
-    }
+    await readCopyLines(context, candidates, (file, text) => {
+      const origins = copyLines(file, text);
+      if (origins.length === 0) return;
+      units.add(file, "file", "copy-comment");
+      for (const origin of origins) units.add(file, "file", "copy-comment", origin);
+    });
     return units.items();
   }
 };
+async function readCopyLines(context, files, read) {
+  for (let i = 0; i < files.length; i += BATCH) {
+    const batch = files.slice(i, i + BATCH);
+    const texts = await Promise.all(batch.map((file) => context.readIfText(file)));
+    for (const [index, file] of batch.entries()) {
+      const text = texts[index];
+      if (text !== void 0) read(file, text);
+    }
+  }
+}
 function manifests(context, name2, written) {
   return context.files.filter(
     (file) => baseName(file) === name2 && !isWrittenByPackageManager(file, written)
@@ -24450,7 +24471,11 @@ var ORIGIN = {
   properties: {
     owner: OWNER,
     repo: REPO,
-    path: { type: "string", pattern: "^[^\\r\\n]+$" }
+    path: {
+      type: "string",
+      pattern: "^[^\\r\\n]*$",
+      description: "The path in the repository; empty for the repository's root."
+    }
   },
   required: ["owner", "repo", "path"],
   additionalProperties: false
@@ -24585,7 +24610,7 @@ The scan's result below lists the items the scan found under the paths. Propose 
 
 Give a workaround's link only when the checkout writes it, and say where it is written: the file and the line. When the checkout writes no link for a workaround, its link is null.
 
-Give a copy's origin when the checkout names it, or when you recognise the code as copied from a repository on GitHub. An origin is the repository's owner, its name, and the path in it, a file or a directory, with no commit and no branch. An origin outside GitHub cannot be written: leave such a copy out.
+Give a copy's origin when the checkout names it, or when you recognise the code as copied from a repository on GitHub. An origin is the repository's owner, its name, and the path in it, a file or a directory, with no commit and no branch. An empty path names the repository's root: a directory copied from the whole repository. An origin outside GitHub cannot be written: leave such a copy out.
 
 ## The repository's text
 

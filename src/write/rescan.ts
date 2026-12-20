@@ -99,7 +99,7 @@ function isFoundAs(item: Item, trace: WrittenTrace): boolean {
   const { origins } = item.facts as unknown as { origins: readonly CopyOrigin[] };
   return origins.some(
     (origin) =>
-      origin.signal === "copy-comment" &&
+      (origin.signal === "copy-comment" || origin.signal === "readme") &&
       origin.written.file === trace.file &&
       origin.written.lines.start === trace.line,
   );

@@ -20,7 +20,7 @@ export interface AnswerLink {
   readonly written: { readonly file: string; readonly line: number };
 }
 
-/** A repository on GitHub and a path in it, a file or a directory. */
+/** A repository on GitHub and a path in it, a file or a directory; `""` for its root. */
 export interface AnswerOrigin {
   readonly owner: string;
   readonly repo: string;
@@ -110,7 +110,11 @@ const ORIGIN = {
   properties: {
     owner: OWNER,
     repo: REPO,
-    path: { type: "string", pattern: "^[^\\r\\n]+$" },
+    path: {
+      type: "string",
+      pattern: "^[^\\r\\n]*$",
+      description: "The path in the repository; empty for the repository's root.",
+    },
   },
   required: ["owner", "repo", "path"],
   additionalProperties: false,

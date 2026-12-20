@@ -19961,7 +19961,7 @@ var require_semver2 = __commonJS({
 });
 
 // src/actions/after.ts
-import { appendFile, readFile as readFile3, writeFile } from "node:fs/promises";
+import { appendFile, readFile as readFile3, rm, writeFile } from "node:fs/promises";
 import { join as join2 } from "node:path";
 
 // src/contract/answer-file.ts
@@ -19999,7 +19999,11 @@ var ORIGIN = {
   properties: {
     owner: OWNER,
     repo: REPO,
-    path: { type: "string", pattern: "^[^\\r\\n]+$" }
+    path: {
+      type: "string",
+      pattern: "^[^\\r\\n]*$",
+      description: "The path in the repository; empty for the repository's root."
+    }
   },
   required: ["owner", "repo", "path"],
   additionalProperties: false
@@ -20401,14 +20405,14 @@ async function findOrigin(github, owner, repo, path) {
   }
   const history = await github.get(`/repos/${repository}/commits`, {
     sha: defaultBranch,
-    path,
+    ...path === "" ? {} : { path },
     per_page: "100"
   });
   if (history === void 0) {
     return { missing: `the history of ${repository} is not found with the run's token` };
   }
   if (history.body.length === 0) {
-    return { missing: `${path} is in no commit of ${repository}'s default branch` };
+    return path === "" ? { missing: `${repository}'s default branch has no commit` } : { missing: `${path} is in no commit of ${repository}'s default branch` };
   }
   return { repository, defaultBranch, path, history };
 }
@@ -20420,9 +20424,21 @@ var Versions = class {
   github;
   origin;
   #read = /* @__PURE__ */ new Map();
-  /** What the path is at a commit, read from its parent directory; undefined when it is absent. */
+  /**
+   * What the path is at a commit, read from its parent directory, or for the repository's root
+   * from the commit's tree; undefined when it is absent.
+   */
   async at(commit) {
     if (this.#read.has(commit)) return this.#read.get(commit);
+    if (this.origin.path === "") {
+      const answered2 = await this.github.get(
+        `/repos/${this.origin.repository}/git/commits/${commit}`
+      );
+      const sha = answered2?.body.tree?.sha;
+      const version2 = typeof sha === "string" ? { type: "dir", sha } : void 0;
+      this.#read.set(commit, version2);
+      return version2;
+    }
     const parent = posix3.dirname(this.origin.path);
     const name2 = posix3.basename(this.origin.path);
     const where = parent === "." ? "" : `/${urlPath(parent)}`;
@@ -20442,6 +20458,7 @@ var Versions = class {
   }
   /** Whether the path is on the default branch: it is there at the newest commit of its history. */
   async onDefaultBranch() {
+    if (this.origin.path === "") return true;
     const newest = this.origin.history.body[0];
     return newest !== void 0 && await this.at(newest.sha) !== void 0;
   }
@@ -20747,7 +20764,7 @@ function count(text, char) {
 
 // src/scan/copied-code/comments.ts
 var COPY_LINE = /^[\s\p{P}\p{S}]*(?:copied|vendored|adapted|ported|taken|borrowed)\s+from(?![\p{L}\p{N}_])/iu;
-function copyLines(file, text) {
+function copyLines(file, text, signal = "copy-comment") {
   const lines = text.split("\n");
   const origins = [];
   for (const [index, line] of lines.entries()) {
@@ -20760,7 +20777,7 @@ function copyLines(file, text) {
     }
     for (const link of links) {
       origins.push({
-        signal: "copy-comment",
+        signal,
         link,
         written: { file, lines: { start: index + 1, end } }
       });
@@ -20776,8 +20793,19 @@ var SIGNALS = [
   "copy-comment",
   "git-subrepo",
   "vendir",
-  "vendoring"
+  "vendoring",
+  "readme"
 ];
+
+// src/scan/copied-code/readme.ts
+function isReadme(file) {
+  return baseName(file).toLowerCase().startsWith("readme");
+}
+var NEW_README = "README.md";
+function readmeToWrite(files, dir) {
+  const readmes = files.filter((file) => dirName(file) === dir && isReadme(file)).sort((a, b) => compareText(baseName(a), baseName(b)));
+  return readmes.find((file) => baseName(file).toLowerCase() === NEW_README.toLowerCase()) ?? readmes[0];
+}
 
 // src/scan/copied-code/subrepo.ts
 function readGitrepo(file, text) {
@@ -22884,25 +22912,40 @@ var copiedCodeFinder = {
         units.add(child.path, child.unit, "vendoring", child.origin);
       }
     }
+    const readmes = context.files.filter(
+      (file) => isReadme(file) && !isWrittenByPackageManager(file, written)
+    );
+    await readCopyLines(context, readmes, (file, text) => {
+      const dir = dirName(file);
+      if (dir === "") return;
+      const origins = copyLines(file, text, "readme");
+      if (origins.length === 0) return;
+      units.add(dir, "directory", "readme");
+      for (const origin of origins) units.add(dir, "directory", "readme", origin);
+    });
     const outer = units.directories();
     const candidates = context.files.filter(
-      (file) => !isWrittenByPackageManager(file, written) && !outer.some((dir) => isInside(file, dir))
+      (file) => !isReadme(file) && !isWrittenByPackageManager(file, written) && !outer.some((dir) => isInside(file, dir))
     );
-    for (let i = 0; i < candidates.length; i += BATCH) {
-      const batch = candidates.slice(i, i + BATCH);
-      const texts = await Promise.all(batch.map((file) => context.readIfText(file)));
-      for (const [index, file] of batch.entries()) {
-        const text = texts[index];
-        if (text === void 0) continue;
-        const origins = copyLines(file, text);
-        if (origins.length === 0) continue;
-        units.add(file, "file", "copy-comment");
-        for (const origin of origins) units.add(file, "file", "copy-comment", origin);
-      }
-    }
+    await readCopyLines(context, candidates, (file, text) => {
+      const origins = copyLines(file, text);
+      if (origins.length === 0) return;
+      units.add(file, "file", "copy-comment");
+      for (const origin of origins) units.add(file, "file", "copy-comment", origin);
+    });
     return units.items();
   }
 };
+async function readCopyLines(context, files, read) {
+  for (let i = 0; i < files.length; i += BATCH) {
+    const batch = files.slice(i, i + BATCH);
+    const texts = await Promise.all(batch.map((file) => context.readIfText(file)));
+    for (const [index, file] of batch.entries()) {
+      const text = texts[index];
+      if (text !== void 0) read(file, text);
+    }
+  }
+}
 function manifests(context, name2, written) {
   return context.files.filter(
     (file) => baseName(file) === name2 && !isWrittenByPackageManager(file, written)
@@ -32526,9 +32569,29 @@ function insertTraces(bytes, insertions) {
   const content2 = bom ? new Uint8Array([...BOM, ...written]) : written;
   return { content: content2, lines: landed };
 }
+function appendTrace(bytes, trace) {
+  if (bytes === void 0) {
+    return { content: new TextEncoder().encode(`${trace}
+`), line: 1 };
+  }
+  const bom = BOM.every((byte, index) => bytes[index] === byte);
+  const text = new TextDecoder("utf-8").decode(bom ? bytes.subarray(3) : bytes);
+  const newline2 = text.indexOf("\n");
+  const ending = newline2 > 0 && text[newline2 - 1] === "\r" ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  let head2 = text;
+  if (text !== "" && !/\r?\n$/.test(text)) head2 += ending;
+  if (lines.length > 0 && lines.at(-1)?.trim() !== "") {
+    head2 += ending;
+    lines.push("");
+  }
+  const written = new TextEncoder().encode(`${head2}${trace}${ending}`);
+  const content2 = bom ? new Uint8Array([...BOM, ...written]) : written;
+  return { content: content2, line: lines.length + 1 };
+}
 
 // src/write/entries.ts
-var DIRECTORY_NOT_READ = "a copied directory's origin is written in a file at the directory's top, which the scan does not read yet";
 async function judge3(run, entry, number2, kept) {
   const out = (why) => ({ number: number2, entry, why });
   switch (entry.type) {
@@ -32559,6 +32622,7 @@ async function judge3(run, entry, number2, kept) {
         unit: file,
         origin: void 0,
         partial: false,
+        readme: void 0,
         above: place.start,
         indent: indentOf(read.text, place.start),
         form
@@ -32577,7 +32641,8 @@ async function judge3(run, entry, number2, kept) {
       if (unit !== void 0) return out(`the scan already covers its place: ${unit}`);
       const repeated = kept.find((k) => k.kind === "copy" && k.unit === file);
       if (repeated !== void 0) return out(`it repeats entry ${repeated.number}`);
-      if (directory) return out(DIRECTORY_NOT_READ);
+      if (directory) return planReadme(run, entry, number2, file);
+      if (isReadme(file)) return out(README_NOT_COPIED);
       return planCopy(run, entry, number2, file, place);
     }
     case "origin": {
@@ -32591,11 +32656,12 @@ async function judge3(run, entry, number2, kept) {
         (k) => k.entry.type === "origin" && k.entry.id === entry.id || k.unit === item.file
       );
       if (repeated !== void 0) return out(`it repeats entry ${repeated.number}`);
-      if (item.place === null) return out(DIRECTORY_NOT_READ);
+      if (item.place === null) return planReadme(run, entry, number2, item.file);
       return planCopy(run, entry, number2, item.file, null);
     }
   }
 }
+var README_NOT_COPIED = "a README's copy line gives its directory's origin, so a README is not a copied file";
 var NO_SYNTAX = "a trace cannot be written: the file's type has no comment syntax Heron writes in";
 function commonChecks(run, file) {
   if (!isUnderPaths(file, run.paths)) return `${file} lies outside the paths of this run`;
@@ -32639,9 +32705,34 @@ async function planCopy(run, entry, number2, file, place) {
     unit: file,
     origin: entry.type === "workaround" ? void 0 : entry.origin,
     partial: place !== null,
+    readme: void 0,
     above,
     indent: place === null ? "" : indentOf(read.text, above),
     form: commentForm(read.text, syntax, above)
+  };
+}
+async function planReadme(run, entry, number2, dir) {
+  const out = (why) => ({ number: number2, entry, why });
+  const existing = readmeToWrite(run.checkout.files, dir);
+  if (existing !== void 0) {
+    const loaded = await run.checkout.load(existing);
+    if (loaded.state === "not-text") {
+      return out(`a trace cannot be written: ${existing} is not text`);
+    }
+    if (loaded.state !== "text") return out(`${existing} cannot be read`);
+  }
+  return {
+    number: number2,
+    entry,
+    kind: "copy",
+    file: existing ?? `${dir}/${NEW_README}`,
+    unit: dir,
+    origin: entry.type === "workaround" ? void 0 : entry.origin,
+    partial: false,
+    readme: { created: existing === void 0 },
+    above: 0,
+    indent: "",
+    form: { open: "", close: "" }
   };
 }
 function syntaxFor(run, file) {
@@ -32725,7 +32816,7 @@ function isFoundAs(item, trace) {
   if (item.kind !== "copied-code" || item.file !== trace.unit) return false;
   const { origins } = item.facts;
   return origins.some(
-    (origin) => origin.signal === "copy-comment" && origin.written.file === trace.file && origin.written.lines.start === trace.line
+    (origin) => (origin.signal === "copy-comment" || origin.signal === "readme") && origin.written.file === trace.file && origin.written.lines.start === trace.line
   );
 }
 function sameIssue(a, b) {
@@ -32885,12 +32976,12 @@ async function checkEntries(run, github, checkout, result, paths, answer) {
       continue;
     }
     const origin = planned.origin;
-    const path = origin.path.replace(/^(?:\.?\/)+|\/+$/g, "");
-    if (path === "") {
+    const path = origin.path.replace(/^(?:\.?\/)+|\/+$/g, "").replace(/^\.$/, "");
+    if (path === "" && planned.readme === void 0) {
       leftOut2.push({
         number: planned.number,
         entry,
-        why: "its origin names no path in its repository"
+        why: "its origin's empty path names its repository's root, a directory, and the copy is a file"
       });
       continue;
     }
@@ -32943,7 +33034,8 @@ async function pinCopies(checkout, commit, kept) {
       continue;
     }
     const hash2 = await gitOutput(checkout.root, ["rev-parse", `${commit}:${planned.unit}`]);
-    const walked = await walkHistory(versions, { type: "file", hash: hash2 }, reserve);
+    const type = planned.readme === void 0 ? "file" : "dir";
+    const walked = await walkHistory(versions, { type, hash: hash2 }, reserve);
     entry.pin = walked.state === "found" ? { commit: walked.commit } : {
       notPinned: walked.state === "stopped" ? "the history was not walked to its end, so that enough calls to GitHub remain for the rest of the run" : `no version of ${found.path} in the history of ${found.repository}'s default branch is the same as the copy`
     };
@@ -32957,7 +33049,10 @@ function traceText(run, entry) {
   }
   const { found } = entry.origin ?? {};
   const pin = entry.pin !== void 0 && "commit" in entry.pin ? entry.pin.commit : "HEAD";
-  return `copied from ${run.serverUrl}/${found?.repository}/blob/${pin}/${urlPath(found?.path ?? "")}`;
+  const segment = planned.readme === void 0 ? "blob" : "tree";
+  const path = found?.path ?? "";
+  const tail = path === "" ? "" : `/${urlPath(path)}`;
+  return `copied from ${run.serverUrl}/${found?.repository}/${segment}/${pin}${tail}`;
 }
 async function writeTraces(root, kept) {
   const originals = /* @__PURE__ */ new Map();
@@ -32968,6 +33063,20 @@ async function writeTraces(root, kept) {
     byFile.set(entry.planned.file, list);
   }
   for (const [file, entries2] of byFile) {
+    const readme = entries2[0]?.planned.readme;
+    if (readme !== void 0) {
+      const bytes2 = readme.created ? void 0 : new Uint8Array(await readFile3(join2(root, file)));
+      originals.set(file, bytes2 ?? null);
+      let current = bytes2;
+      for (const entry of entries2) {
+        const { content: content3, line } = appendTrace(current, entry.text ?? "");
+        current = content3;
+        entry.written = writtenOf(entry, file, line, line);
+      }
+      await writeFile(join2(root, file), current ?? new Uint8Array());
+      if (readme.created) await runGit(root, ["add", "--intent-to-add", "--", file]);
+      continue;
+    }
     const bytes = new Uint8Array(await readFile3(join2(root, file)));
     originals.set(file, bytes);
     const insertions = entries2.map(({ planned, text }) => ({
@@ -32985,21 +33094,23 @@ async function writeTraces(root, kept) {
       firstAbove.set(above, Math.min(firstAbove.get(above) ?? line, line));
     }
     for (const [index, entry] of entries2.entries()) {
-      const { planned } = entry;
       const line = lines[index] ?? 0;
-      const issue = entry.issue;
-      entry.written = {
-        kind: planned.kind,
-        file,
-        unit: planned.unit,
-        line,
-        firstLine: firstAbove.get(planned.above) ?? line,
-        issue: issue === void 0 ? null : { owner: issue.owner, repo: issue.repo, number: issue.number },
-        what: planned.entry.type === "workaround" ? planned.entry.what : null
-      };
+      entry.written = writtenOf(entry, file, line, firstAbove.get(entry.planned.above) ?? line);
     }
   }
   return originals;
+}
+function writtenOf(entry, file, line, firstLine) {
+  const { planned, issue } = entry;
+  return {
+    kind: planned.kind,
+    file,
+    unit: planned.unit,
+    line,
+    firstLine,
+    issue: issue === void 0 ? null : { owner: issue.owner, repo: issue.repo, number: issue.number },
+    what: planned.entry.type === "workaround" ? planned.entry.what : null
+  };
 }
 async function scanAgain(root, before, kept, originals, leftOut2) {
   while (kept.length > 0) {
@@ -33009,7 +33120,12 @@ async function scanAgain(root, before, kept, originals, leftOut2) {
     if (broken.size === 0) return;
     for (const [file, whys] of broken) {
       const original = originals.get(file);
-      if (original !== void 0) await writeFile(join2(root, file), original);
+      if (original === null) {
+        await runGit(root, ["rm", "--cached", "--quiet", "--", file]);
+        await rm(join2(root, file));
+      } else if (original !== void 0) {
+        await writeFile(join2(root, file), original);
+      }
       for (const entry of kept.filter((k) => k.planned.file === file)) {
         kept.splice(kept.indexOf(entry), 1);
         const why = `after the traces were written, ${whys.join("; ")}; the file was put back`;

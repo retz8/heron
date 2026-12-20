@@ -8,6 +8,7 @@ export const SIGNALS = [
   "git-subrepo",
   "vendir",
   "vendoring",
+  "readme",
 ] as const;
 
 export type CopySignal = (typeof SIGNALS)[number];
@@ -26,7 +27,8 @@ export interface WrittenInCommit {
 /** One origin of a copied unit, as the signal that wrote it writes it. */
 export type CopyOrigin =
   | {
-      readonly signal: "copy-comment";
+      /** A copy line: a copy comment in a file, or a line of a README at a directory's top. */
+      readonly signal: "copy-comment" | "readme";
       /** The link as written. */
       readonly link: string;
       readonly written: WrittenInFile;

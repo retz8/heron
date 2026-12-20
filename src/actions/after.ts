@@ -1,4 +1,4 @@
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Answer, AnswerOrigin, WorkaroundEntry } from "../contract/answer.js";
 import { checkCommit, readAnswer } from "../contract/answer-file.js";
@@ -33,7 +33,7 @@ import {
 } from "../write/description.js";
 import { judge, type LeftOut, type Planned } from "../write/entries.js";
 import { checkRescan, type WrittenTrace } from "../write/rescan.js";
-import { insertTraces, unwritableText } from "../write/traces.js";
+import { appendTrace, insertTraces, unwritableText } from "../write/traces.js";
 import { type Env, input } from "./io.js";
 
 /** The run the after action runs in, read from GitHub's variables. */
@@ -237,12 +237,12 @@ async function checkEntries(
       continue;
     }
     const origin = planned.origin as AnswerOrigin;
-    const path = origin.path.replace(/^(?:\.?\/)+|\/+$/g, "");
-    if (path === "") {
+    const path = origin.path.replace(/^(?:\.?\/)+|\/+$/g, "").replace(/^\.$/, "");
+    if (path === "" && planned.readme === undefined) {
       leftOut.push({
         number: planned.number,
         entry,
-        why: "its origin names no path in its repository",
+        why: "its origin's empty path names its repository's root, a directory, and the copy is a file",
       });
       continue;
     }
@@ -314,7 +314,8 @@ async function pinCopies(checkout: OpenCheckout, commit: string, kept: Kept[]): 
       continue;
     }
     const hash = await gitOutput(checkout.root, ["rev-parse", `${commit}:${planned.unit}`]);
-    const walked = await walkHistory(versions, { type: "file", hash }, reserve);
+    const type = planned.readme === undefined ? "file" : "dir";
+    const walked = await walkHistory(versions, { type, hash }, reserve);
     entry.pin =
       walked.state === "found"
         ? { commit: walked.commit }
@@ -336,12 +337,18 @@ function traceText(run: Run, entry: Kept): string {
   }
   const { found } = entry.origin ?? {};
   const pin = entry.pin !== undefined && "commit" in entry.pin ? entry.pin.commit : "HEAD";
-  return `copied from ${run.serverUrl}/${found?.repository}/blob/${pin}/${urlPath(found?.path ?? "")}`;
+  const segment = planned.readme === undefined ? "blob" : "tree";
+  const path = found?.path ?? "";
+  const tail = path === "" ? "" : `/${urlPath(path)}`;
+  return `copied from ${run.serverUrl}/${found?.repository}/${segment}/${pin}${tail}`;
 }
 
-/** Writes each kept entry's trace in the checkout; gives each changed file's original bytes. */
-async function writeTraces(root: string, kept: Kept[]): Promise<Map<string, Uint8Array>> {
-  const originals = new Map<string, Uint8Array>();
+/**
+ * Writes each kept entry's trace in the checkout; gives each changed file's original bytes, null
+ * for a README created, which is added to git's index so that the scan run again reads it.
+ */
+async function writeTraces(root: string, kept: Kept[]): Promise<Map<string, Uint8Array | null>> {
+  const originals = new Map<string, Uint8Array | null>();
   const byFile = new Map<string, Kept[]>();
   for (const entry of kept) {
     const list = byFile.get(entry.planned.file) ?? [];
@@ -349,6 +356,20 @@ async function writeTraces(root: string, kept: Kept[]): Promise<Map<string, Uint
     byFile.set(entry.planned.file, list);
   }
   for (const [file, entries] of byFile) {
+    const readme = entries[0]?.planned.readme;
+    if (readme !== undefined) {
+      const bytes = readme.created ? undefined : new Uint8Array(await readFile(join(root, file)));
+      originals.set(file, bytes ?? null);
+      let current: Uint8Array | undefined = bytes;
+      for (const entry of entries) {
+        const { content, line } = appendTrace(current, entry.text ?? "");
+        current = content;
+        entry.written = writtenOf(entry, file, line, line);
+      }
+      await writeFile(join(root, file), current ?? new Uint8Array());
+      if (readme.created) await runGit(root, ["add", "--intent-to-add", "--", file]);
+      continue;
+    }
     const bytes = new Uint8Array(await readFile(join(root, file)));
     originals.set(file, bytes);
     const insertions = entries.map(({ planned, text }) => ({
@@ -366,24 +387,25 @@ async function writeTraces(root: string, kept: Kept[]): Promise<Map<string, Uint
       firstAbove.set(above, Math.min(firstAbove.get(above) ?? line, line));
     }
     for (const [index, entry] of entries.entries()) {
-      const { planned } = entry;
       const line = lines[index] ?? 0;
-      const issue = entry.issue;
-      entry.written = {
-        kind: planned.kind,
-        file,
-        unit: planned.unit,
-        line,
-        firstLine: firstAbove.get(planned.above) ?? line,
-        issue:
-          issue === undefined
-            ? null
-            : { owner: issue.owner, repo: issue.repo, number: issue.number },
-        what: planned.entry.type === "workaround" ? planned.entry.what : null,
-      };
+      entry.written = writtenOf(entry, file, line, firstAbove.get(entry.planned.above) ?? line);
     }
   }
   return originals;
+}
+
+function writtenOf(entry: Kept, file: string, line: number, firstLine: number): WrittenTrace {
+  const { planned, issue } = entry;
+  return {
+    kind: planned.kind,
+    file,
+    unit: planned.unit,
+    line,
+    firstLine,
+    issue:
+      issue === undefined ? null : { owner: issue.owner, repo: issue.repo, number: issue.number },
+    what: planned.entry.type === "workaround" ? planned.entry.what : null,
+  };
 }
 
 /**
@@ -394,7 +416,7 @@ async function scanAgain(
   root: string,
   before: ScanResult,
   kept: Kept[],
-  originals: ReadonlyMap<string, Uint8Array>,
+  originals: ReadonlyMap<string, Uint8Array | null>,
   leftOut: LeftOut[],
 ): Promise<void> {
   while (kept.length > 0) {
@@ -404,7 +426,12 @@ async function scanAgain(
     if (broken.size === 0) return;
     for (const [file, whys] of broken) {
       const original = originals.get(file);
-      if (original !== undefined) await writeFile(join(root, file), original);
+      if (original === null) {
+        await runGit(root, ["rm", "--cached", "--quiet", "--", file]);
+        await rm(join(root, file));
+      } else if (original !== undefined) {
+        await writeFile(join(root, file), original);
+      }
       for (const entry of kept.filter((k) => k.planned.file === file)) {
         kept.splice(kept.indexOf(entry), 1);
         const why = `after the traces were written, ${whys.join("; ")}; the file was put back`;

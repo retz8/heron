@@ -19,7 +19,10 @@ export interface FixtureRepo {
   readonly defaultBranch?: string;
   /** Its issues and pull requests, by number. */
   readonly issues?: Readonly<Record<number, "issue" | "pull">>;
-  /** Each path's history on the default branch, newest first. */
+  /**
+   * Each path's history on the default branch, newest first; under `""`, the repository's own,
+   * each version's `tree` its root tree.
+   */
   readonly history?: Readonly<Record<string, readonly FixtureVersion[]>>;
 }
 
@@ -147,6 +150,11 @@ export async function standInGitHub(fixtures: Fixtures = {}): Promise<StandIn> {
         headers.link = `<${next}>; rel="next"`;
       }
       return { status: 200, body: slice.map(({ commit }) => ({ sha: commit })), headers };
+    }
+    if (what === "git" && rest[0] === "commits" && rest.length === 2) {
+      const version = repo.history?.[""]?.find((v) => v.commit === rest[1]);
+      if (version?.tree === undefined) return { status: 404 };
+      return { status: 200, body: { sha: version.commit, tree: { sha: version.tree } } };
     }
     if (what === "contents") {
       const parent = rest.join("/");
