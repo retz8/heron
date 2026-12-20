@@ -36,7 +36,7 @@ jobs:
       contents: write
       pull-requests: write
       id-token: write
-    uses: retz8/heron/.github/workflows/heron.yml@0000000000000000000000000000000000000000 # v0.1.0
+    uses: retz8/heron/.github/workflows/heron.yml@bdcff67818193fee80a1db815a96042dba31ca1e # v0.1.0
     with:
       paths: ${{ inputs.paths }}
       budget: ${{ inputs.budget }}
@@ -100,8 +100,8 @@ A project that connects another agent writes the reading job itself and calls He
 Pin both actions to a full commit SHA with the version in a comment:
 
 ```yaml
-uses: retz8/heron/actions/before@0000000000000000000000000000000000000000 # v0.1.0
-uses: retz8/heron/actions/after@0000000000000000000000000000000000000000 # v0.1.0
+uses: retz8/heron/actions/before@bdcff67818193fee80a1db815a96042dba31ca1e # v0.1.0
+uses: retz8/heron/actions/after@bdcff67818193fee80a1db815a96042dba31ca1e # v0.1.0
 ```
 
 The writing job needs write permission on contents and pull requests, and the repository setting above.
