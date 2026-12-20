@@ -74,7 +74,7 @@ A run has the agent read a fixed number of items at most. The rest wait for a la
 
 Heron does not call a model itself. Reading runs on the project's own agent, in CI. A project with no agent gets the mechanical results alone.
 
-Heron defines a contract: the material the agent is given and the form of what it returns. Anything that keeps the contract can be connected. Heron provides the connections for the agent runners in wide use.
+Heron defines a contract: the material the agent is given and the form of what it returns. Anything that keeps the contract can be connected. Heron provides the connections for the agent runners in wide use. A connection Heron provides takes an API key or a cloud provider's credential, not a subscription's.
 
 ## The reading job and the writing job
 
@@ -90,7 +90,7 @@ Reading is split into two jobs.
 
 The text written by others is upstream's issues, pull requests, comments, release notes and diffs, and the title, description and diff of a pull request from a fork. A mechanical step fetches it before the reading job starts.
 
-A pull request the agent proposed is always a draft, touches only the files that belong to its item, never touches a workflow file, and has its CI run only after a person approves.
+A pull request the agent proposed is always a draft, touches only the files that belong to its items, never touches a workflow file, and has its CI run only after a person approves.
 
 ## What Heron puts out
 
@@ -156,7 +156,7 @@ The dashboard issue is where the states Heron says nothing about can be seen. A 
 
 What a project puts in its repo to install Heron depends on its agent:
 
-- A project on an agent runner Heron provides a connection for adds a thin workflow file that calls Heron's own workflow. The mechanical step, the reading job and the writing job are defined in Heron's repo.
+- A project on an agent runner Heron provides a connection for adds a thin workflow file that calls Heron's own workflow. The mechanical step, the reading job and the writing job are defined in Heron's repo. The workflow file pins Heron to a full commit SHA, and the project's Dependabot or Renovate moves the pin.
 - A project that connects another agent by the contract writes the reading job itself, and calls Heron's actions for the steps before and after it. Holding that agent to the reading job's limits is that project's to do.
 
 On its first run Heron checks the state of every item mechanically, and prepares a pull request for each one found payable. The agent reads the codebase once for items that leave no trace, and a pull request proposes a trace at each one's place. Reasons are filled within each run's number: the agent infers each from the commit and the pull request that brought the item in, and it enters the record as `inferred`. An item whose upstream moves is read ahead of its turn.
@@ -172,9 +172,9 @@ Heron is one program in one package. The program is the scan, the router, the st
 ## Roadmap
 
 1. The scan: the five kinds, npm and PyPI, read-only on any repo.
-2. The first pull request: the contract with the agent and one connection to an agent runner, the agent reading the codebase once for items with no trace and proposing a trace at each one's place, and installing.
+2. The first pull request: the contract with the agent and one connection to an agent runner, the reading job and the writing job, the agent reading the codebase once for items with no trace and proposing a trace at each one's place, and installing.
 3. The router and the pull request's diff: every pull request through the router, and the comment on a pull request that touches or adds an item.
-4. Watching upstream: the state check, reading, the reading job and the writing job, the record file, the dashboard and the cache, and the reasons of the items already there filled in.
+4. Watching upstream: the state check, reading upstream, the reading job and the writing job widened to it, the record file, the dashboard and the cache, and the reasons of the items already there filled in.
 5. Paying: the pull requests for a payable item, the notices for one that is not, and the rule on versions.
 
 ## What proves the first version
@@ -201,10 +201,8 @@ The name is Heron. The repository is `retz8/heron`, public from its first commit
 
 ## Open items
 
-- Whether a project's subscription credential may run an agent runner on Heron's instructions, by each vendor's terms.
 - How each connection Heron provides holds the agent to reading and editing files with no network, and how the reading job's model credential is kept out of what it puts out.
 - For which kinds a program can build the diff of a mechanical pull request.
-- What the installed workflow file pins Heron to, and who moves the pin.
 - How false wait candidates are dropped.
 - Which changes the router drops, and how many items with no trace are lost with them.
 - What Heron does when a person declines the trace proposed for an item.
