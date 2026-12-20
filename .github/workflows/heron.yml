@@ -1,0 +1,363 @@
+name: Heron
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: The paths to read, files or directories from the repository's root, one a line, with no globs. Empty reads the whole repository.
+        type: string
+        required: false
+        default: ""
+      budget:
+        description: The most the reading session may spend, in US dollars.
+        type: number
+        required: true
+      model:
+        description: The model the reading session uses, as the provider names it. Empty leaves the Claude Code CLI's default.
+        type: string
+        required: false
+        default: ""
+      provider:
+        description: Where the model is reached, anthropic with the anthropic-api-key secret, or bedrock, vertex or foundry through GitHub OIDC.
+        type: string
+        required: false
+        default: anthropic
+      aws-role-to-assume:
+        description: For bedrock, the AWS role the run assumes through GitHub OIDC.
+        type: string
+        required: false
+        default: ""
+      aws-region:
+        description: For bedrock, the AWS region of the model.
+        type: string
+        required: false
+        default: ""
+      gcp-workload-identity-provider:
+        description: For vertex, the Google Cloud workload identity provider the run signs in through.
+        type: string
+        required: false
+        default: ""
+      gcp-service-account:
+        description: For vertex, the service account the run acts as; empty for direct workload identity federation.
+        type: string
+        required: false
+        default: ""
+      vertex-project:
+        description: For vertex, the Google Cloud project of the model.
+        type: string
+        required: false
+        default: ""
+      vertex-region:
+        description: For vertex, the region of the model.
+        type: string
+        required: false
+        default: ""
+      azure-client-id:
+        description: For foundry, the client ID the run signs in as through GitHub OIDC.
+        type: string
+        required: false
+        default: ""
+      azure-tenant-id:
+        description: For foundry, the Microsoft Entra tenant.
+        type: string
+        required: false
+        default: ""
+      azure-subscription-id:
+        description: For foundry, the Azure subscription.
+        type: string
+        required: false
+        default: ""
+      foundry-resource:
+        description: For foundry, the name of the Microsoft Foundry resource.
+        type: string
+        required: false
+        default: ""
+    secrets:
+      anthropic-api-key:
+        description: For anthropic, the Anthropic API key.
+        required: false
+
+jobs:
+  read:
+    name: The reading job
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: The inputs
+        id: inputs
+        env:
+          HERON_PROVIDER: ${{ inputs.provider }}
+          HERON_BUDGET: ${{ inputs.budget }}
+          HERON_HAS_API_KEY: ${{ secrets.anthropic-api-key != '' }}
+          HERON_AWS_ROLE_TO_ASSUME: ${{ inputs.aws-role-to-assume }}
+          HERON_AWS_REGION: ${{ inputs.aws-region }}
+          HERON_GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ inputs.gcp-workload-identity-provider }}
+          HERON_VERTEX_PROJECT: ${{ inputs.vertex-project }}
+          HERON_VERTEX_REGION: ${{ inputs.vertex-region }}
+          HERON_AZURE_CLIENT_ID: ${{ inputs.azure-client-id }}
+          HERON_AZURE_TENANT_ID: ${{ inputs.azure-tenant-id }}
+          HERON_AZURE_SUBSCRIPTION_ID: ${{ inputs.azure-subscription-id }}
+          HERON_FOUNDRY_RESOURCE: ${{ inputs.foundry-resource }}
+        run: |
+          # Each input the provider needs, as name=value.
+          missing=""
+          need() {
+            for pair in "$@"; do
+              if [ -z "${pair#*=}" ]; then missing="$missing, ${pair%%=*}"; fi
+            done
+          }
+          case "$HERON_PROVIDER" in
+            anthropic)
+              if [ "$HERON_HAS_API_KEY" != true ]; then missing=", the anthropic-api-key secret"; fi ;;
+            bedrock)
+              need "aws-role-to-assume=$HERON_AWS_ROLE_TO_ASSUME" "aws-region=$HERON_AWS_REGION" ;;
+            vertex)
+              need "gcp-workload-identity-provider=$HERON_GCP_WORKLOAD_IDENTITY_PROVIDER" \
+                "vertex-project=$HERON_VERTEX_PROJECT" "vertex-region=$HERON_VERTEX_REGION" ;;
+            foundry)
+              need "azure-client-id=$HERON_AZURE_CLIENT_ID" "azure-tenant-id=$HERON_AZURE_TENANT_ID" \
+                "azure-subscription-id=$HERON_AZURE_SUBSCRIPTION_ID" "foundry-resource=$HERON_FOUNDRY_RESOURCE" ;;
+            *)
+              echo "::error::The provider input names no provider Heron connects: anthropic, bedrock, vertex or foundry."
+              exit 1 ;;
+          esac
+          if [ -n "$missing" ]; then
+            echo "::error::The provider $HERON_PROVIDER needs ${missing#, }, which the run does not set."
+            exit 1
+          fi
+          if ! awk -v budget="$HERON_BUDGET" 'BEGIN { exit !(budget + 0 > 0) }'; then
+            echo "::error::The budget is an amount in US dollars above 0."
+            exit 1
+          fi
+
+      - name: The checkout, with no git credential
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Heron, before the reading job
+        id: before
+        uses: retz8/heron/actions/before@3de2b13e3ca83c98e73d0899b340e93145569dd8 # main
+        with:
+          paths: ${{ inputs.paths }}
+
+      - name: The tracked files, copied for the agent
+        id: copy
+        run: |
+          copy="$RUNNER_TEMP/heron-copy"
+          rm -rf "$copy"
+          mkdir -p "$copy"
+          git checkout-index --all --prefix="$copy/"
+          echo "copy=$copy" >> "$GITHUB_OUTPUT"
+
+      - name: The Claude Code CLI
+        run: npm install --global --no-audit --no-fund @anthropic-ai/claude-code@2.1.353
+
+      - name: Signing in to Amazon Bedrock
+        if: inputs.provider == 'bedrock'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ inputs.aws-role-to-assume }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Signing in to Google Cloud
+        if: inputs.provider == 'vertex'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+          service_account: ${{ inputs.gcp-service-account }}
+
+      - name: Signing in to Azure
+        if: inputs.provider == 'foundry'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ inputs.azure-client-id }}
+          tenant-id: ${{ inputs.azure-tenant-id }}
+          subscription-id: ${{ inputs.azure-subscription-id }}
+
+      - name: The reading session
+        id: session
+        env:
+          HERON_PROMPT: ${{ steps.before.outputs.prompt }}
+          HERON_SCHEMA: ${{ steps.before.outputs.schema }}
+          HERON_COPY: ${{ steps.copy.outputs.copy }}
+          HERON_BUDGET: ${{ inputs.budget }}
+          HERON_MODEL: ${{ inputs.model }}
+          HERON_PROVIDER: ${{ inputs.provider }}
+          HERON_VERTEX_PROJECT: ${{ inputs.vertex-project }}
+          HERON_VERTEX_REGION: ${{ inputs.vertex-region }}
+          HERON_FOUNDRY_RESOURCE: ${{ inputs.foundry-resource }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.anthropic-api-key || '' }}
+        run: |
+          error() {
+            local message="$1"
+            message="${message//'%'/%25}"
+            message="${message//$'\r'/%0D}"
+            message="${message//$'\n'/%0A}"
+            echo "::error::$message"
+          }
+          stream="$RUNNER_TEMP/heron-session.jsonl"
+          errors="$RUNNER_TEMP/heron-session.err"
+          : > "$stream"
+          : > "$errors"
+
+          # The OIDC token is fetched by the sign-in steps alone, never from the CLI's process.
+          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+          unset CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
+          case "$HERON_PROVIDER" in
+            bedrock)
+              unset ANTHROPIC_API_KEY
+              export CLAUDE_CODE_USE_BEDROCK=1 ;;
+            vertex)
+              unset ANTHROPIC_API_KEY
+              export CLAUDE_CODE_USE_VERTEX=1
+              export ANTHROPIC_VERTEX_PROJECT_ID="$HERON_VERTEX_PROJECT" CLOUD_ML_REGION="$HERON_VERTEX_REGION" ;;
+            foundry)
+              unset ANTHROPIC_API_KEY
+              export CLAUDE_CODE_USE_FOUNDRY=1 ANTHROPIC_FOUNDRY_RESOURCE="$HERON_FOUNDRY_RESOURCE" ;;
+          esac
+          export CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 DISABLE_UPDATES=1
+
+          args=(--print --restricted --tools Read,Glob,Grep --strict-mcp-config --disallowedTools 'mcp__*'
+            --disable-slash-commands --permission-prompts none --no-session-persistence
+            --output-format stream-json --verbose --max-budget-usd "$HERON_BUDGET")
+          if [ -n "$HERON_MODEL" ]; then args+=(--model "$HERON_MODEL"); fi
+          # The CLI's validator reads no $schema line; the after action checks the answer against the whole schema.
+          schema="$(jq -c 'del(."$schema")' "$HERON_SCHEMA")"
+
+          fifo="$RUNNER_TEMP/heron-session.fifo"
+          rm -f "$fifo"
+          mkfifo "$fifo"
+          (cd "$HERON_COPY" && exec claude "${args[@]}" --json-schema "$schema") \
+            < "$HERON_PROMPT" > "$fifo" 2> "$errors" &
+          cli=$!
+
+          # The CLI's report of what it loaded, checked before the agent works.
+          checked=""
+          refused=""
+          while IFS= read -r line; do
+            printf '%s\n' "$line" >> "$stream"
+            if [ -n "$checked" ]; then continue; fi
+            kind="$(jq -r '"\(.type // "")/\(.subtype // "")"' <<< "$line" 2> /dev/null || true)"
+            if [ "$kind" = system/init ]; then
+              refused="$(jq -r '
+                if (.tools | type) != "array" or (.mcp_servers | type) != "array" then
+                  "no list of the tools and MCP servers it loaded"
+                else
+                  [ (.tools[] | select(IN("Read", "Glob", "Grep", "StructuredOutput") | not) | "the tool \(.)"),
+                    (.mcp_servers[] | "the MCP server \(.name // .)") ] | join(", ")
+                end' <<< "$line")"
+              checked=yes
+              if [ -n "$refused" ]; then break; fi
+            elif [ "${kind%%/*}" != system ]; then
+              refused="nothing of what it loaded before the session began"
+              break
+            fi
+          done < "$fifo"
+
+          if [ -n "$refused" ] || [ -z "$checked" ]; then
+            kill "$cli" 2> /dev/null || true
+            wait "$cli" 2> /dev/null || true
+            if [ -n "$refused" ]; then
+              error "The Claude Code CLI reported $refused; the reading session is stopped. It may load only Read, Glob, Grep and the tool that returns the answer, and no MCP server."
+            else
+              error "The Claude Code CLI ended before it reported what it loaded."
+              tail -n 20 "$errors"
+            fi
+            exit 1
+          fi
+          status=0
+          wait "$cli" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "stream=$stream" >> "$GITHUB_OUTPUT"
+
+      - name: The answer
+        id: answer
+        env:
+          HERON_STREAM: ${{ steps.session.outputs.stream }}
+          HERON_STATUS: ${{ steps.session.outputs.status }}
+          HERON_BUDGET: ${{ inputs.budget }}
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic-api-key }}
+        run: |
+          error() {
+            local message="$1"
+            message="${message//'%'/%25}"
+            message="${message//$'\r'/%0D}"
+            message="${message//$'\n'/%0A}"
+            echo "::error::$message"
+          }
+          result="$(jq -c 'select(.type == "result")' "$HERON_STREAM" | tail -n 1)"
+          if [ -z "$result" ]; then
+            error "The reading session ended with no result: the Claude Code CLI exited with status $HERON_STATUS."
+            tail -n 20 "$RUNNER_TEMP/heron-session.err" 2> /dev/null || true
+            exit 1
+          fi
+
+          turns="$(jq -r '.num_turns // 0' <<< "$result")"
+          cost="$(jq -r '.total_cost_usd // 0' <<< "$result" | awk '{ printf "%.2f", $1 }')"
+          ending="$(jq -r '.terminal_reason // .subtype // "unknown"' <<< "$result")"
+          if [ "$turns" = 1 ]; then spent="1 turn, costing \$$cost"; else spent="$turns turns, costing \$$cost"; fi
+          echo "Heron's reading session ended ($ending) after $spent."
+
+          if [ "$(jq -r '(.is_error != true) and (.structured_output | type == "object")' <<< "$result")" != true ]; then
+            subtype="$(jq -r '.subtype // ""' <<< "$result")"
+            if [ "$ending" = budget_exhausted ] || [ "$subtype" = error_max_budget_usd ]; then
+              error "The reading session reached its budget of \$$HERON_BUDGET before it answered, after $spent. Narrow the paths or raise the budget."
+            elif [ "$ending" = api_error ]; then
+              error "The reading session ended on an API error after $spent: $(jq -r '.result // "no message"' <<< "$result")"
+            else
+              error "The reading session ended ($ending) with no answer in the answer form, after $spent."
+            fi
+            exit 1
+          fi
+
+          answer="$RUNNER_TEMP/heron-answer/answer.json"
+          mkdir -p "$(dirname "$answer")"
+          jq '.structured_output' <<< "$result" > "$answer"
+
+          # The model credential's values, searched for in the answer before it is handed on.
+          for name in ANTHROPIC_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN; do
+            value="${!name:-}"
+            if [ -z "$value" ]; then continue; fi
+            if grep -qF -- "$value" "$answer" || jq -r '.. | strings' "$answer" | grep -qF -- "$value"; then
+              rm -f "$answer"
+              error "The answer holds the value of $name, part of the model credential; it is not handed on."
+              exit 1
+            fi
+          done
+          echo "answer=$answer" >> "$GITHUB_OUTPUT"
+
+      - name: The answer, handed to the writing job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: heron-answer
+          path: ${{ steps.answer.outputs.answer }}
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  write:
+    name: The writing job
+    needs: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: The checkout, with no git credential
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The answer, from the reading job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: heron-answer
+          path: ${{ runner.temp }}/heron-answer
+
+      - name: Heron, after the reading job
+        uses: retz8/heron/actions/after@3de2b13e3ca83c98e73d0899b340e93145569dd8 # main
+        with:
+          answer: ${{ runner.temp }}/heron-answer/answer.json
+          paths: ${{ inputs.paths }}

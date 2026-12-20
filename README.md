@@ -8,6 +8,7 @@ Heron is not ready for use yet. [`SPEC.md`](SPEC.md) is its design.
 
 - Node.js 22 or later. Developing Heron needs Node.js 22.12 or later, for the test runner.
 - The `git` program. The scan reads what git tracks.
+- Developing Heron also needs `bash` and `jq`, for the tests of the reusable workflow's steps.
 
 ## Development
 
@@ -23,7 +24,7 @@ The repo's root is the package, managed with npm. It is written in TypeScript an
 | Lint and check formatting | `npm run lint` | Biome |
 | Format and fix | `npm run format` | Biome |
 
-The tests build small git repos in the system's temporary directory and run finders over them: made-up ones for the frame, and the scan's own. They also run the actions and their committed bundles over such repos, the after action against a local stand-in for GitHub's API that answers from fixtures and records the commit and the pull request it is asked to make. CI fails when a committed bundle differs from a fresh build: after changing `src/`, run `npm run bundle` and commit `actions/`.
+The tests build small git repos in the system's temporary directory and run finders over them: made-up ones for the frame, and the scan's own. They also run the actions and their committed bundles over such repos, the after action against a local stand-in for GitHub's API that answers from fixtures and records the commit and the pull request it is asked to make. They run the steps of the reusable workflow's reading job, taken from `.github/workflows/heron.yml`, around a stand-in for the Claude Code CLI that prints a fixed session. CI fails when a committed bundle differs from a fresh build: after changing `src/`, run `npm run bundle` and commit `actions/`.
 
 ## License
 
