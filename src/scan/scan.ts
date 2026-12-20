@@ -396,6 +396,11 @@ function repoView(checkout: OpenCheckout, warnings: Warnings, finder: string): R
   };
 }
 
+/** What a finder sees of a checkout, for a reader outside a scan: its warnings are dropped. */
+export function repoOf(checkout: OpenCheckout): Repo {
+  return repoView(checkout, new Warnings(checkout.root), "");
+}
+
 function repoContext(checkout: OpenCheckout, warnings: Warnings, finder: string): RepoContext {
   return {
     ...repoView(checkout, warnings, finder),

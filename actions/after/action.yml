@@ -1,0 +1,17 @@
+name: Heron, after the reading job
+description: Checks the agent's answer, writes the traces, scans again and opens the draft pull request with its description.
+inputs:
+  answer:
+    description: The path of a file holding the agent's answer, as JSON in the answer form.
+    required: true
+  paths:
+    description: The paths the run read, in the before action's form. Empty is the whole repository.
+    required: false
+    default: ""
+  token:
+    description: The token the after action calls GitHub with, to check links and origins and to open the pull request.
+    required: false
+    default: ${{ github.token }}
+runs:
+  using: node24
+  main: index.js

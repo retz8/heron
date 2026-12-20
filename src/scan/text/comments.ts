@@ -88,16 +88,67 @@ function blockLines(text: string, token: Token, start: number): PassageLine[] {
   return lines.map((line, index) => ({ text: line, line: start + index }));
 }
 
-function tokensOf(text: string, syntax: Syntax): Token[] {
+/** A stretch of a text by its offsets, `to` excluded. */
+export interface Range {
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * Whether a line, 1-based, begins inside a comment or a string: one that opens on an earlier line
+ * and goes on past the line's start.
+ */
+export function beginsInside(text: string, syntax: Syntax, line: number): boolean {
+  const start = lineStart(text, line);
+  if (start === undefined) return false;
+  const strings: Range[] = [];
+  const tokens = tokensOf(text, syntax, strings);
+  return [...tokens, ...strings].some((range) => range.from < start && start < range.to);
+}
+
+/**
+ * The family of tokens a trace is written in at the start of a line, 1-based: the file's own, or
+ * for markup, that of the script or style the line sits in. Undefined for a format read by its
+ * own parser, outside markup's scripts and styles.
+ */
+export function tokensAt(text: string, syntax: Syntax, line: number): TokenSyntax | undefined {
+  if (syntax.type === "tokens") return syntax;
+  if (syntax.type !== "markup") return undefined;
+  const start = lineStart(text, line) ?? text.length;
+  for (const match of text.matchAll(MARKUP_PART)) {
+    const [whole, comment, , opening, element, body, fence, front] = match;
+    if (comment !== undefined) continue;
+    const from = match.index + (opening ?? fence ?? "").length;
+    const to = from + (body ?? front ?? "").length;
+    if (from <= start && start <= to && start < match.index + whole.length) {
+      return element?.toLowerCase() === "style" ? CSS : JAVASCRIPT;
+    }
+  }
+  return undefined;
+}
+
+/** The offset a line, 1-based, starts at; undefined past the text's end. */
+function lineStart(text: string, line: number): number | undefined {
+  let at = 0;
+  for (let n = 1; n < line; n++) {
+    const newline = text.indexOf("\n", at);
+    if (newline === -1) return undefined;
+    at = newline + 1;
+  }
+  return at;
+}
+
+/** The comments of a text; the stretches its strings take are added to `strings` when given. */
+function tokensOf(text: string, syntax: Syntax, strings?: Range[]): Token[] {
   switch (syntax.type) {
     case "python":
-      return pythonTokens(text);
+      return pythonTokens(text, strings);
     case "yaml":
-      return yamlTokens(text);
+      return yamlTokens(text, strings);
     case "markup":
-      return markupTokens(text);
+      return markupTokens(text, strings);
     default:
-      return scanTokens(text, syntax);
+      return scanTokens(text, syntax, strings);
   }
 }
 
@@ -105,10 +156,13 @@ function tokensOf(text: string, syntax: Syntax): Token[] {
  * Python's comments, and its docstrings: a triple-quoted string that stands as a statement of
  * its own.
  */
-function pythonTokens(text: string): Token[] {
+function pythonTokens(text: string, strings?: Range[]): Token[] {
   const tokens: Token[] = [];
   pythonParser.parse(text).iterate({
     enter: (node) => {
+      if (node.name === "String" || node.name === "FormatString") {
+        strings?.push({ from: node.from, to: node.to });
+      }
       if (node.name === "Comment") {
         tokens.push({ from: node.from, to: node.to, open: 1, close: 0, type: "line" });
         return;
@@ -129,22 +183,30 @@ function pythonTokens(text: string): Token[] {
 }
 
 /** YAML's comments, by its lexer, which tells a `#` inside a scalar from a comment. */
-function yamlTokens(text: string): Token[] {
+function yamlTokens(text: string, strings?: Range[]): Token[] {
   const tokens: Token[] = [];
   let at = 0;
   let scalar = false;
+  /** Where the header of a block scalar, `|` or `>`, stands, while its body is still to come. */
+  let header: number | undefined;
   for (const lexeme of new YamlLexer().lex(text)) {
     // The lexer puts control marks, which are not in the text, between the pieces of it.
     if (!text.startsWith(lexeme, at)) {
       scalar = lexeme === "\x1f";
       continue;
     }
-    if (!scalar && lexeme.startsWith("#")) {
-      const to = at + lexeme.length;
+    const to = at + lexeme.length;
+    // A quoted scalar comes with no control mark before it.
+    if (scalar || /^["']/.test(lexeme)) {
+      strings?.push({ from: header ?? at, to });
+      header = undefined;
+    } else if (lexeme.startsWith("#")) {
       tokens.push({ from: at, to, open: 1, close: 0, type: "line" });
+    } else if (/^[|>]/.test(lexeme)) {
+      header = at;
     }
     scalar = false;
-    at += lexeme.length;
+    at = to;
   }
   return tokens;
 }
@@ -156,7 +218,7 @@ const MARKUP_PART =
  * Markup's comments, with those of its scripts and styles and of the script an Astro file opens
  * with.
  */
-function markupTokens(text: string): Token[] {
+function markupTokens(text: string, strings?: Range[]): Token[] {
   const tokens: Token[] = [];
   for (const match of text.matchAll(MARKUP_PART)) {
     const [whole, comment, close = "", opening, element, body, fence, front] = match;
@@ -168,8 +230,12 @@ function markupTokens(text: string): Token[] {
     const inner = body ?? front ?? "";
     const offset = match.index + (opening ?? fence ?? "").length;
     const syntax = element?.toLowerCase() === "style" ? CSS : JAVASCRIPT;
-    for (const token of scanTokens(inner, syntax)) {
+    const innerStrings: Range[] = [];
+    for (const token of scanTokens(inner, syntax, innerStrings)) {
       tokens.push({ ...token, from: token.from + offset, to: token.to + offset });
+    }
+    for (const range of innerStrings) {
+      strings?.push({ from: range.from + offset, to: range.to + offset });
     }
   }
   return tokens;
@@ -220,7 +286,7 @@ const CHAR = /'(?:\\[^\n]{1,10}?|[^\\'\n])'/y;
 const REGEX = /\/(?![/*])(?:\\[^\n]|\[(?:\\[^\n]|[^\]\\\n])*\]|[^/\\[\n])+\//y;
 
 /** The comments of a text in a family of tokens, its strings skipped. */
-function scanTokens(text: string, syntax: TokenSyntax): Token[] {
+function scanTokens(text: string, syntax: TokenSyntax, strings?: Range[]): Token[] {
   const { next, openings } = scannerOf(syntax);
   const tokens: Token[] = [];
   /** For each template string being read, how many braces its current hole has open. */
@@ -277,6 +343,7 @@ function scanTokens(text: string, syntax: TokenSyntax): Token[] {
       }
       case "string":
         at = skipString(opening.form, at);
+        strings?.push({ from, to: at });
         break;
       case "char":
         at = stickyEnd(CHAR, text, from) ?? at;
@@ -291,7 +358,9 @@ function scanTokens(text: string, syntax: TokenSyntax): Token[] {
         else if (hole.depth > 0) hole.depth--;
         else {
           holes.pop();
+          const resumed = at;
           at = skipString(hole.form, at);
+          strings?.push({ from: resumed, to: at });
         }
         break;
       }
@@ -307,7 +376,11 @@ function scanTokens(text: string, syntax: TokenSyntax): Token[] {
         break;
       }
       case "newline":
-        for (const word of heredocs) at = heredocEnd(text, at, word);
+        for (const word of heredocs) {
+          const body = at;
+          at = heredocEnd(text, at, word);
+          strings?.push({ from: body - 1, to: at });
+        }
         heredocs = [];
         break;
       case "backslash":

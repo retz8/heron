@@ -23774,22 +23774,25 @@ function blockLines(text, token, start) {
   }
   return lines.map((line, index) => ({ text: line, line: start + index }));
 }
-function tokensOf(text, syntax) {
+function tokensOf(text, syntax, strings3) {
   switch (syntax.type) {
     case "python":
-      return pythonTokens(text);
+      return pythonTokens(text, strings3);
     case "yaml":
-      return yamlTokens(text);
+      return yamlTokens(text, strings3);
     case "markup":
-      return markupTokens(text);
+      return markupTokens(text, strings3);
     default:
-      return scanTokens(text, syntax);
+      return scanTokens(text, syntax, strings3);
   }
 }
-function pythonTokens(text) {
+function pythonTokens(text, strings3) {
   const tokens = [];
   parser.parse(text).iterate({
     enter: (node) => {
+      if (node.name === "String" || node.name === "FormatString") {
+        strings3?.push({ from: node.from, to: node.to });
+      }
       if (node.name === "Comment") {
         tokens.push({ from: node.from, to: node.to, open: 1, close: 0, type: "line" });
         return;
@@ -23808,26 +23811,32 @@ function pythonTokens(text) {
   });
   return tokens;
 }
-function yamlTokens(text) {
+function yamlTokens(text, strings3) {
   const tokens = [];
   let at2 = 0;
   let scalar = false;
+  let header;
   for (const lexeme of new import_yaml3.Lexer().lex(text)) {
     if (!text.startsWith(lexeme, at2)) {
       scalar = lexeme === "";
       continue;
     }
-    if (!scalar && lexeme.startsWith("#")) {
-      const to = at2 + lexeme.length;
+    const to = at2 + lexeme.length;
+    if (scalar || /^["']/.test(lexeme)) {
+      strings3?.push({ from: header ?? at2, to });
+      header = void 0;
+    } else if (lexeme.startsWith("#")) {
       tokens.push({ from: at2, to, open: 1, close: 0, type: "line" });
+    } else if (/^[|>]/.test(lexeme)) {
+      header = at2;
     }
     scalar = false;
-    at2 += lexeme.length;
+    at2 = to;
   }
   return tokens;
 }
 var MARKUP_PART = /<!--([\s\S]*?)(-->|$)|(<(script|style)\b[^>]*>)([\s\S]*?)<\/\4\s*>|(^---\r?\n)([\s\S]*?)\r?\n---/gi;
-function markupTokens(text) {
+function markupTokens(text, strings3) {
   const tokens = [];
   for (const match of text.matchAll(MARKUP_PART)) {
     const [whole, comment2, close = "", opening, element, body, fence, front] = match;
@@ -23839,8 +23848,12 @@ function markupTokens(text) {
     const inner = body ?? front ?? "";
     const offset = match.index + (opening ?? fence ?? "").length;
     const syntax = element?.toLowerCase() === "style" ? CSS : JAVASCRIPT;
-    for (const token of scanTokens(inner, syntax)) {
+    const innerStrings = [];
+    for (const token of scanTokens(inner, syntax, innerStrings)) {
       tokens.push({ ...token, from: token.from + offset, to: token.to + offset });
+    }
+    for (const range of innerStrings) {
+      strings3?.push({ from: range.from + offset, to: range.to + offset });
     }
   }
   return tokens;
@@ -23878,7 +23891,7 @@ function scannerOf(syntax) {
 var HEREDOC = /<<[-~]?[ \t]*(?:"([A-Za-z_]\w*)"|'([A-Za-z_]\w*)'|\\?([A-Za-z_]\w*))/y;
 var CHAR = /'(?:\\[^\n]{1,10}?|[^\\'\n])'/y;
 var REGEX = /\/(?![/*])(?:\\[^\n]|\[(?:\\[^\n]|[^\]\\\n])*\]|[^/\\[\n])+\//y;
-function scanTokens(text, syntax) {
+function scanTokens(text, syntax, strings3) {
   const { next, openings } = scannerOf(syntax);
   const tokens = [];
   const holes = [];
@@ -23930,6 +23943,7 @@ function scanTokens(text, syntax) {
       }
       case "string":
         at2 = skipString(opening.form, at2);
+        strings3?.push({ from, to: at2 });
         break;
       case "char":
         at2 = stickyEnd(CHAR, text, from) ?? at2;
@@ -23944,7 +23958,9 @@ function scanTokens(text, syntax) {
         else if (hole.depth > 0) hole.depth--;
         else {
           holes.pop();
+          const resumed = at2;
           at2 = skipString(hole.form, at2);
+          strings3?.push({ from: resumed, to: at2 });
         }
         break;
       }
@@ -23960,7 +23976,11 @@ function scanTokens(text, syntax) {
         break;
       }
       case "newline":
-        for (const word of heredocs) at2 = heredocEnd(text, at2, word);
+        for (const word of heredocs) {
+          const body = at2;
+          at2 = heredocEnd(text, at2, word);
+          strings3?.push({ from: body - 1, to: at2 });
+        }
         heredocs = [];
         break;
       case "backslash":

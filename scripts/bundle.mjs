@@ -4,7 +4,10 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "esbuild";
 
-const ACTIONS = [{ entry: "src/actions/before-entry.ts", out: "actions/before" }];
+const ACTIONS = [
+  { entry: "src/actions/before-entry.ts", out: "actions/before" },
+  { entry: "src/actions/after-entry.ts", out: "actions/after" },
+];
 
 const BANNER =
   'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);';

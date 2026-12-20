@@ -1,3 +1,5 @@
+export type { AfterOptions, AfterOutput } from "./actions/after.js";
+export { afterAction, titleOf } from "./actions/after.js";
 export type { BeforeOutput } from "./actions/before.js";
 export { beforeAction } from "./actions/before.js";
 export type {
@@ -11,6 +13,7 @@ export type {
   WorkaroundEntry,
 } from "./contract/answer.js";
 export { ANSWER_SCHEMA, CONTRACT_VERSION } from "./contract/answer.js";
+export { AnswerRefused, parseAnswer, readAnswer } from "./contract/answer-file.js";
 export { INSTRUCTIONS } from "./contract/instructions.js";
 export type { Material } from "./contract/material.js";
 export { boundTo, prepareMaterial, renderPrompt, renderSchema } from "./contract/material.js";
