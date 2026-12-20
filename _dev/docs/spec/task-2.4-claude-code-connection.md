@@ -29,7 +29,7 @@ The copy holds every tracked file, whatever the paths. The paths bound only the 
 
 ### 4. The limits and their check
 
-The CLI's own flags hold the agent to its limits: headless, its hooks, skills, instruction files and settings skipped, its file tools confined to its working directory, its tools Read, Glob and Grep alone, and no MCP server. Before the agent works, the connection reads the CLI's own report of the tools and MCP servers it loaded, and fails the run with what it found when there is any tool beyond Read, Glob and Grep or any MCP server.
+The CLI's own flags hold the agent to its limits: headless, its hooks, skills, instruction files and settings skipped, its file tools confined to its working directory, its tools Read, Glob and Grep alone, and no MCP server. Before the agent works, the connection reads the CLI's own report of the tools and MCP servers it loaded, and fails the run with what it found when there is any tool beyond Read, Glob, Grep and the one that returns the answer, or any MCP server.
 
 ### 5. The credentials
 
