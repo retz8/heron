@@ -13,7 +13,7 @@ Spec: `_dev/docs/spec/phase-2-first-pull-request.md`
 - [x] **2.1** The contract and the before action: the material, the answer form, the contract's version, and Heron's instructions to the agent.
 - [x] **2.2** The after action: each entry checked, links checked against GitHub, the original's commit found by blob hash, the traces written, the scan run again, and the draft pull request with its description.
 - [x] **2.3** The scan reading a copied directory's origin from a file at its top.
-- [ ] **2.4** The connection to the Claude Code CLI: the reading job, its tools, its budget, and the checkout with no git credential.
+- [WIP] **2.4** The connection to the Claude Code CLI: the reading job, its tools, its budget, and the checkout with no git credential.
 - [ ] **2.5** Heron's reusable workflow and installing: the manual run with its paths and budget, the thin workflow file, the pin, the repository setting, and the README.
 - [ ] **2.6** The installed workflow run by hand on `a2uiverse` and `a2uiverse-apps`.
 
