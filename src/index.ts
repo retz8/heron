@@ -1,3 +1,21 @@
+export type { BeforeOutput } from "./actions/before.js";
+export { beforeAction } from "./actions/before.js";
+export type {
+  Answer,
+  AnswerEntry,
+  AnswerLink,
+  AnswerOrigin,
+  AnswerPlace,
+  CopiedCodeEntry,
+  OriginEntry,
+  WorkaroundEntry,
+} from "./contract/answer.js";
+export { ANSWER_SCHEMA, CONTRACT_VERSION } from "./contract/answer.js";
+export { INSTRUCTIONS } from "./contract/instructions.js";
+export type { Material } from "./contract/material.js";
+export { boundTo, prepareMaterial, renderPrompt, renderSchema } from "./contract/material.js";
+export type { RunPaths, TrackedListing } from "./contract/paths.js";
+export { checkPaths, isUnderPaths, PathsRefused, parsePaths } from "./contract/paths.js";
 export { FORMAT_VERSION, renderJson } from "./render/json.js";
 export type { Commit, HistoryQuery } from "./scan/checkout.js";
 export type {
@@ -8,6 +26,7 @@ export type {
   WrittenInFile,
 } from "./scan/copied-code/index.js";
 export { copiedCodeFinder } from "./scan/copied-code/index.js";
+export { FINDERS, SECOND_STAGE, scanRepo } from "./scan/finders.js";
 export { ScanRefused } from "./scan/git.js";
 export { identityString } from "./scan/identity.js";
 export type {

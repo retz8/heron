@@ -17,12 +17,13 @@ The repo's root is the package, managed with npm. It is written in TypeScript an
 |---|---|---|
 | Install | `npm install` | |
 | Build | `npm run build` | `tsc`, from `src/` to `dist/` |
+| Bundle the actions | `npm run bundle` | esbuild, each action's entry into one `index.js` in `actions/`, committed |
 | Typecheck | `npm run typecheck` | `tsc`, over the source and the tests |
 | Test | `npm test` | Vitest |
 | Lint and check formatting | `npm run lint` | Biome |
 | Format and fix | `npm run format` | Biome |
 
-The tests build small git repos in the system's temporary directory and run finders over them: made-up ones for the frame, and the scan's own.
+The tests build small git repos in the system's temporary directory and run finders over them: made-up ones for the frame, and the scan's own. They also run the actions and their committed bundles over such repos. CI fails when a committed bundle differs from a fresh build: after changing `src/`, run `npm run bundle` and commit `actions/`.
 
 ## License
 

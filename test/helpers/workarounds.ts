@@ -1,12 +1,5 @@
 import type { Item, ScanResult, WorkaroundFacts } from "../../src/index.js";
-import {
-  copiedCodeFinder,
-  npmFinders,
-  pypiFinders,
-  scan,
-  updateBotFinders,
-  workaroundFinder,
-} from "../../src/index.js";
+import { scanRepo } from "../../src/index.js";
 import { type Files, makeRepo } from "./repo.js";
 
 /** Scans a repo holding `files` with every finder, its `origin` at `github.com/own/repo`. */
@@ -16,11 +9,7 @@ export async function scanAll(
 ): Promise<ScanResult> {
   const repo = await makeRepo(files);
   if (origin !== null) repo.git("remote", "add", "origin", origin);
-  return scan({
-    directory: repo.root,
-    finders: [...npmFinders, ...pypiFinders, ...updateBotFinders, copiedCodeFinder],
-    secondStage: [workaroundFinder],
-  });
+  return scanRepo(repo.root);
 }
 
 export const lines = (...text: string[]) => `${text.join("\n")}\n`;

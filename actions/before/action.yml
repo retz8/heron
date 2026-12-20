@@ -1,0 +1,15 @@
+name: Heron, before the reading job
+description: Scans the checkout and prepares the reading job's material, the prompt and the answer form's schema.
+inputs:
+  paths:
+    description: The paths to read, files or directories from the repository's root, one a line, with no globs. Empty reads the whole repository.
+    required: false
+    default: ""
+outputs:
+  prompt:
+    description: The path of the finished prompt, outside the checkout, to pass to the agent runner unchanged.
+  schema:
+    description: The path of the answer form's JSON schema, outside the checkout.
+runs:
+  using: node24
+  main: index.js
