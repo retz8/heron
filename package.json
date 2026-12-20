@@ -1,6 +1,6 @@
 {
   "name": "heron",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Follows what a project did because of its upstreams: its patches, overrides, version caps, copied code and workarounds.",
   "license": "Apache-2.0",
