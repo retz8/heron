@@ -10,7 +10,7 @@ Each phase's full section, its sub-tasks and what landed, as it closed: `_dev/TO
 The contract with the agent and one connection to an agent runner; the reading job and the writing job; the agent reading the codebase once for items with no trace and proposing a trace at each one's place; installing: the thin workflow file and the actions for a project connecting another agent.
 Spec: `_dev/docs/spec/phase-2-first-pull-request.md`
 
-- [WIP] **2.1** The contract and the before action: the material, the answer form, the contract's version, and Heron's instructions to the agent.
+- [x] **2.1** The contract and the before action: the material, the answer form, the contract's version, and Heron's instructions to the agent.
 - [ ] **2.2** The after action: each entry checked, links checked against GitHub, the original's commit found by blob hash, the traces written, the scan run again, and the draft pull request with its description.
 - [ ] **2.3** The scan reading a copied directory's origin from a file at its top.
 - [ ] **2.4** The connection to the Claude Code CLI: the reading job, its tools, its budget, and the checkout with no git credential.
