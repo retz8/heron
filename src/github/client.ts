@@ -1,6 +1,13 @@
 /** A call to GitHub that failed: the run fails with it. */
 export class GitHubFailed extends Error {
-  override readonly name = "GitHubFailed";
+  override readonly name: string = "GitHubFailed";
+  /** GitHub's answer, when it gave one: its status and its message. */
+  readonly answered: { readonly status: number; readonly message: string } | undefined;
+
+  constructor(message: string, answered?: { status: number; message: string }) {
+    super(message);
+    this.answered = answered;
+  }
 }
 
 /** How long to wait, in milliseconds, before a call is made again. */
@@ -114,6 +121,7 @@ export class GitHub {
       if (wait === undefined || attempt >= this.#retries) {
         throw new GitHubFailed(
           `GitHub answered ${response.status} to ${method} ${shown(url)}: ${message}`,
+          { status: response.status, message },
         );
       }
       await this.#sleep(wait);

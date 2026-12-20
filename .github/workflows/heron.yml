@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       paths:
-        description: The paths to read, files or directories from the repository's root, one a line, with no globs. Empty reads the whole repository.
+        description: The paths to read, files or directories from the repository's root, separated by commas or newlines, with no globs. Empty reads the whole repository.
         type: string
         required: false
         default: ""
@@ -140,7 +140,7 @@ jobs:
 
       - name: Heron, before the reading job
         id: before
-        uses: retz8/heron/actions/before@3de2b13e3ca83c98e73d0899b340e93145569dd8 # main
+        uses: $/actions/before
         with:
           paths: ${{ inputs.paths }}
 
@@ -343,6 +343,9 @@ jobs:
     name: The writing job
     needs: read
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: The checkout, with no git credential
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -357,7 +360,7 @@ jobs:
           path: ${{ runner.temp }}/heron-answer
 
       - name: Heron, after the reading job
-        uses: retz8/heron/actions/after@3de2b13e3ca83c98e73d0899b340e93145569dd8 # main
+        uses: $/actions/after
         with:
           answer: ${{ runner.temp }}/heron-answer/answer.json
           paths: ${{ inputs.paths }}

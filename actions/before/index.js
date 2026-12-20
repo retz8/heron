@@ -24638,7 +24638,7 @@ var PathsRefused = class extends Error {
 };
 var GLOB = /[*?[\]{}]/;
 function parsePaths(input2) {
-  return input2.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  return input2.split(/\r?\n|,/).map((line) => line.trim()).filter((line) => line !== "");
 }
 function checkPaths(written, listing) {
   const problems = [];

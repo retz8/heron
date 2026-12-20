@@ -526,6 +526,19 @@ describe("the reusable workflow", () => {
     expect(read?.["runs-on"]).toBe("ubuntu-latest");
   });
 
+  it("gives the writing job write permission on contents and pull requests alone", async () => {
+    const write = (await workflow()).jobs.write;
+    expect(write?.permissions).toEqual({ contents: "write", "pull-requests": "write" });
+  });
+
+  it("runs Heron's own two actions from its own commit", async () => {
+    const steps = Object.values((await workflow()).jobs).flatMap((job) => job.steps);
+    const heron = steps.flatMap((step) => (step.uses?.includes("heron") ? [step.uses] : []));
+    expect(heron).toEqual([]);
+    const own = steps.flatMap((step) => (step.uses?.startsWith("$/") ? [step.uses] : []));
+    expect(own).toEqual(["$/actions/before", "$/actions/after"]);
+  });
+
   it("checks out with no git credential in both jobs", async () => {
     const { jobs } = await workflow();
     for (const job of [jobs.read, jobs.write]) {
@@ -534,10 +547,10 @@ describe("the reusable workflow", () => {
     }
   });
 
-  it("pins every action by a full commit SHA and the CLI by an exact version", async () => {
+  it("pins every other action by a full commit SHA and the CLI by an exact version", async () => {
     const { jobs } = await workflow();
     const steps = Object.values(jobs).flatMap((job) => job.steps);
-    for (const step of steps.filter((s) => s.uses !== undefined)) {
+    for (const step of steps.filter((s) => s.uses !== undefined && !s.uses.startsWith("$/"))) {
       expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
     }
     const install = steps.find((step) => step.run?.includes("@anthropic-ai/claude-code@"));
@@ -553,9 +566,7 @@ describe("the reusable workflow", () => {
       path: expression("steps.answer.outputs.answer"),
       "retention-days": 1,
     });
-    const after = jobs.write?.steps.find((step) =>
-      step.uses?.startsWith("retz8/heron/actions/after@"),
-    );
+    const after = jobs.write?.steps.find((step) => step.uses === "$/actions/after");
     expect(after?.with?.answer).toBe(`${expression("runner.temp")}/heron-answer/answer.json`);
   });
 });

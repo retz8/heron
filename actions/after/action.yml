@@ -5,7 +5,7 @@ inputs:
     description: The path of a file holding the agent's answer, as JSON in the answer form.
     required: true
   paths:
-    description: The paths the run read, in the before action's form. Empty is the whole repository.
+    description: The paths the run read, in the before action's form, separated by commas or newlines. Empty is the whole repository.
     required: false
     default: ""
   token:

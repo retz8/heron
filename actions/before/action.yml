@@ -2,7 +2,7 @@ name: Heron, before the reading job
 description: Scans the checkout and prepares the reading job's material, the prompt and the answer form's schema.
 inputs:
   paths:
-    description: The paths to read, files or directories from the repository's root, one a line, with no globs. Empty reads the whole repository.
+    description: The paths to read, files or directories from the repository's root, separated by commas or newlines, with no globs. Empty reads the whole repository.
     required: false
     default: ""
 outputs:

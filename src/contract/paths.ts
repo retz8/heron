@@ -21,10 +21,10 @@ export interface TrackedListing {
 /** Characters that would make a glob; a path is read as written, so they match only themselves. */
 const GLOB = /[*?[\]{}]/;
 
-/** The paths of a run's input: one a line, blank lines skipped. */
+/** The paths of a run's input: separated by commas or newlines, each trimmed, empty ones skipped. */
 export function parsePaths(input: string): string[] {
   return input
-    .split(/\r?\n/)
+    .split(/\r?\n|,/)
     .map((line) => line.trim())
     .filter((line) => line !== "");
 }

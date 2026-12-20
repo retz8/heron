@@ -1,4 +1,4 @@
-import type { GitHub } from "./client.js";
+import { type GitHub, GitHubFailed } from "./client.js";
 
 /** A changed file, as the commit holds it. */
 export interface ChangedFile {
@@ -61,12 +61,39 @@ export async function openPullRequest(
     parents: [plan.parent],
   });
   await github.post(`${repo}/git/refs`, { ref: `refs/heads/${plan.branch}`, sha: commit.sha });
-  const pull = await github.post<{ html_url: string; number: number }>(`${repo}/pulls`, {
-    title: plan.title,
-    head: plan.branch,
-    base: plan.base,
-    body: plan.body,
-    draft: true,
-  });
+  const pull = await github
+    .post<{ html_url: string; number: number }>(`${repo}/pulls`, {
+      title: plan.title,
+      head: plan.branch,
+      base: plan.base,
+      body: plan.body,
+      draft: true,
+    })
+    .catch((error: unknown) => {
+      throw refusedBySetting(error) ? new PullRequestsNotAllowed(plan.branch) : error;
+    });
   return { url: pull.html_url, number: pull.number, commit: commit.sha };
+}
+
+/**
+ * GitHub refusing the pull request because the repository does not let GitHub Actions create
+ * pull requests: the run fails naming the setting and the branch already pushed.
+ */
+export class PullRequestsNotAllowed extends GitHubFailed {
+  override readonly name = "PullRequestsNotAllowed";
+  readonly branch: string;
+
+  constructor(branch: string) {
+    super(
+      `GitHub refused to open the pull request: the repository's setting "Allow GitHub Actions to create and approve pull requests", under Settings, Actions, General, Workflow permissions, is off. Turn it on for the next run. The traces are on the branch ${branch}, pushed before the refusal: open the pull request from it by hand, or delete it.`,
+    );
+    this.branch = branch;
+  }
+}
+
+/** Whether a failed call is GitHub's refusal for the setting on GitHub Actions and pull requests. */
+function refusedBySetting(error: unknown): boolean {
+  if (!(error instanceof GitHubFailed) || error.answered === undefined) return false;
+  const { status, message } = error.answered;
+  return status === 403 && /not permitted to create or approve pull requests/i.test(message);
 }

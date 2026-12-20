@@ -889,4 +889,44 @@ describe("a call to GitHub", () => {
       "GitHub answered 422 to POST /repos/own/repo/pulls: stand-in 422",
     );
   });
+
+  it("names the repository's setting and the branch pushed when GitHub refuses the pull request for it", async () => {
+    const repo = await repoWith({ "src/timer.ts": TIMER });
+    const refused = {
+      ...UPSTREAM,
+      failures: [
+        {
+          method: "POST",
+          path: /\/pulls$/,
+          status: 403,
+          message: "GitHub Actions is not permitted to create or approve pull requests.",
+        },
+      ],
+    };
+    const run = runAfter({ repo, entries: [timerEntry()], fixtures: refused });
+    await expect(run).rejects.toThrow(
+      /"Allow GitHub Actions to create and approve pull requests", under Settings, Actions, General, Workflow permissions, is off/,
+    );
+    await expect(run).rejects.toThrow(
+      /on the branch heron\/traces-\d+-\d+, pushed before the refusal/,
+    );
+  });
+
+  it("fails with GitHub's own error on any other refusal of the pull request", async () => {
+    const repo = await repoWith({ "src/timer.ts": TIMER });
+    const refused = {
+      ...UPSTREAM,
+      failures: [
+        {
+          method: "POST",
+          path: /\/pulls$/,
+          status: 403,
+          message: "Resource not accessible by integration",
+        },
+      ],
+    };
+    await expect(runAfter({ repo, entries: [timerEntry()], fixtures: refused })).rejects.toThrow(
+      "GitHub answered 403 to POST /repos/own/repo/pulls: Resource not accessible by integration",
+    );
+  });
 });

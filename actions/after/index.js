@@ -20182,7 +20182,7 @@ var PathsRefused = class extends Error {
 };
 var GLOB = /[*?[\]{}]/;
 function parsePaths(input2) {
-  return input2.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  return input2.split(/\r?\n|,/).map((line) => line.trim()).filter((line) => line !== "");
 }
 function checkPaths(written, listing) {
   const problems = [];
@@ -20221,6 +20221,12 @@ function isUnderPaths(file, paths) {
 // src/github/client.ts
 var GitHubFailed = class extends Error {
   name = "GitHubFailed";
+  /** GitHub's answer, when it gave one: its status and its message. */
+  answered;
+  constructor(message, answered) {
+    super(message);
+    this.answered = answered;
+  }
 };
 var GitHub = class {
   #apiUrl;
@@ -20298,7 +20304,8 @@ var GitHub = class {
       const message = await errorMessage(response);
       if (wait === void 0 || attempt2 >= this.#retries) {
         throw new GitHubFailed(
-          `GitHub answered ${response.status} to ${method} ${shown(url)}: ${message}`
+          `GitHub answered ${response.status} to ${method} ${shown(url)}: ${message}`,
+          { status: response.status, message }
         );
       }
       await this.#sleep(wait);
@@ -20373,8 +20380,25 @@ async function openPullRequest(github, plan) {
     base: plan.base,
     body: plan.body,
     draft: true
+  }).catch((error) => {
+    throw refusedBySetting(error) ? new PullRequestsNotAllowed(plan.branch) : error;
   });
   return { url: pull.html_url, number: pull.number, commit: commit.sha };
+}
+var PullRequestsNotAllowed = class extends GitHubFailed {
+  name = "PullRequestsNotAllowed";
+  branch;
+  constructor(branch) {
+    super(
+      `GitHub refused to open the pull request: the repository's setting "Allow GitHub Actions to create and approve pull requests", under Settings, Actions, General, Workflow permissions, is off. Turn it on for the next run. The traces are on the branch ${branch}, pushed before the refusal: open the pull request from it by hand, or delete it.`
+    );
+    this.branch = branch;
+  }
+};
+function refusedBySetting(error) {
+  if (!(error instanceof GitHubFailed) || error.answered === void 0) return false;
+  const { status, message } = error.answered;
+  return status === 403 && /not permitted to create or approve pull requests/i.test(message);
 }
 
 // src/github/reads.ts

@@ -32,6 +32,8 @@ export interface FixtureFailure {
   readonly path: RegExp;
   readonly status: number;
   readonly headers?: Readonly<Record<string, string>>;
+  /** The message it answers with; `stand-in <status>` when unset. */
+  readonly message?: string;
   /** How many calls it answers so; every one when unset. */
   readonly times?: number;
 }
@@ -212,7 +214,7 @@ export async function standInGitHub(fixtures: Fixtures = {}): Promise<StandIn> {
     if (failure !== undefined) {
       used.set(failure, (used.get(failure) ?? 0) + 1);
       response.writeHead(failure.status, { ...base, ...failure.headers });
-      response.end(JSON.stringify({ message: `stand-in ${failure.status}` }));
+      response.end(JSON.stringify({ message: failure.message ?? `stand-in ${failure.status}` }));
       return;
     }
     const answered = answer(method, parsed.pathname, query, body);

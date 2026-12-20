@@ -44,8 +44,14 @@ function scannedIn(prompt: string) {
 }
 
 describe("the paths of a run", () => {
-  it("reads one path a line, blank lines skipped", () => {
+  it("reads paths separated by commas or newlines, each trimmed, empty ones skipped", () => {
     expect(parsePaths("src\r\n\n  lib/b.ts  \n")).toEqual(["src", "lib/b.ts"]);
+    expect(parsePaths("src, lib/b.ts,,docs/my notes.md ,")).toEqual([
+      "src",
+      "lib/b.ts",
+      "docs/my notes.md",
+    ]);
+    expect(parsePaths("src,\nlib")).toEqual(["src", "lib"]);
     expect(parsePaths("")).toEqual([]);
   });
 
